@@ -12,5 +12,5 @@ export type SolicitacaoResumo = {
     total_solicitado_centavos: number;
     situacao: SituacaoSolicitacao;
     concluida_em: string | null;
-    url?: string;
+    url?: string | null;
 };

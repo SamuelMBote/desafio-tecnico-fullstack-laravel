@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { dashboard } from '@/routes';
+import { nova } from '@/routes/solicitacoes';
 import type {
     BreadcrumbItem,
     SituacaoSolicitacao,
@@ -136,13 +137,9 @@ function SolicitacaoLinha({ solicitacao }: { solicitacao: SolicitacaoResumo }) {
 
 type Props = {
     solicitacoes?: SolicitacaoResumo[];
-    novaSolicitacaoUrl?: string;
 };
 
-export default function MinhasSolicitacoes({
-    solicitacoes = [],
-    novaSolicitacaoUrl,
-}: Props) {
+export default function MinhasSolicitacoes({ solicitacoes = [] }: Props) {
     const [filtros, setFiltros] = useState<Filtros>(filtrosIniciais);
     const [filtrosAplicados, setFiltrosAplicados] =
         useState<Filtros>(filtrosIniciais);
@@ -215,23 +212,12 @@ export default function MinhasSolicitacoes({
                             Consulte e acompanhe seus pedidos de reembolso.
                         </p>
                     </div>
-                    {novaSolicitacaoUrl ? (
-                        <Button asChild size="lg">
-                            <Link href={novaSolicitacaoUrl}>
-                                <Plus />
-                                Nova solicitação
-                            </Link>
-                        </Button>
-                    ) : (
-                        <Button
-                            size="lg"
-                            disabled
-                            title="Disponível após a integração do wizard"
-                        >
+                    <Button asChild size="lg">
+                        <Link href={nova()}>
                             <Plus />
                             Nova solicitação
-                        </Button>
-                    )}
+                        </Link>
+                    </Button>
                 </header>
 
                 <section
