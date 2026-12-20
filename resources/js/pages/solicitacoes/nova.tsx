@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, Save } from 'lucide-react';
 import type { ChangeEvent } from 'react';
 import { useState } from 'react';
@@ -75,6 +75,14 @@ export default function NovaSolicitacao({
         });
     }
 
+    function sair() {
+        if (form.isDirty) {
+            salvar('salvar');
+        } else {
+            router.get(dashboard.url());
+        }
+    }
+
     function alterarCpf(evento: ChangeEvent<HTMLInputElement>) {
         const campo = evento.currentTarget;
         const cpfFormatado = formatarCpf(campo.value);
@@ -105,15 +113,15 @@ export default function NovaSolicitacao({
             <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <header className="space-y-1">
                     <Button
-                        asChild
+                        type="button"
                         variant="ghost"
                         size="sm"
                         className="mb-2 -ml-2"
+                        disabled={processing}
+                        onClick={sair}
                     >
-                        <Link href={dashboard()}>
-                            <ArrowLeft />
-                            Minhas solicitações
-                        </Link>
+                        <ArrowLeft />
+                        Minhas solicitações
                     </Button>
                     <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
                         Nova solicitação de reembolso
@@ -305,11 +313,14 @@ export default function NovaSolicitacao({
                             </p>
                             <InputError message={errors.acao} role="alert" />
                             <div className="flex flex-wrap items-center justify-between gap-3">
-                                <Button asChild variant="outline">
-                                    <Link href={dashboard()}>
-                                        <ArrowLeft />
-                                        Voltar
-                                    </Link>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={processing}
+                                    onClick={sair}
+                                >
+                                    <ArrowLeft />
+                                    Voltar
                                 </Button>
                                 <div className="flex flex-wrap gap-2">
                                     <Button
