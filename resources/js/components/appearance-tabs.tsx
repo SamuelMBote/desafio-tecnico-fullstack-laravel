@@ -39,7 +39,7 @@ export default function AppearanceToggleTab({
                     disabled={salvando}
                     onClick={() => updateAppearance(value)}
                     className={cn(
-                        'flex items-center rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-wait disabled:opacity-60',
+                        'flex cursor-pointer items-center rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-wait disabled:opacity-60',
                         compacto ? 'size-9 justify-center' : 'px-3.5 py-1.5',
                         appearance === value
                             ? 'bg-white shadow-xs dark:bg-neutral-700 dark:text-neutral-100'
