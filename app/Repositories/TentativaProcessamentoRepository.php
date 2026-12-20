@@ -10,25 +10,15 @@ use UnexpectedValueException;
 class TentativaProcessamentoRepository
 {
     /**
-     * @return array{id: int, data_referencia: string}
+     * @return array{id: int, numero_tentativa: int, data_referencia: string}
      */
-    public function iniciar(int $solicitacaoId, int $ciclo, CarbonInterface $inicio): array
+    public function iniciar(int $solicitacaoId, int $ciclo, int $numeroTentativa, CarbonInterface $inicio): array
     {
-        $consulta = TentativaProcessamento::query()
-            ->where('solicitacao_reembolso_id', $solicitacaoId)
-            ->where('ciclo', $ciclo);
-
-        (clone $consulta)
-            ->where('situacao', SituacaoTentativa::EM_ANDAMENTO->value)
-            ->update([
-                'situacao' => SituacaoTentativa::INTERROMPIDA->value,
-                'finalizada_em' => $inicio,
-                'erro' => 'Tentativa substituída antes da conclusão.',
-            ]);
+        $this->interromperEmAndamento($solicitacaoId, $ciclo, $inicio, 'Tentativa substituída antes da conclusão.');
 
         $tentativa = new TentativaProcessamento([
             'ciclo' => $ciclo,
-            'numero_tentativa' => ((int) $consulta->max('numero_tentativa')) + 1,
+            'numero_tentativa' => $numeroTentativa,
             'situacao' => SituacaoTentativa::EM_ANDAMENTO,
             'data_referencia' => $inicio->toDateString(),
             'iniciada_em' => $inicio,
@@ -38,8 +28,34 @@ class TentativaProcessamentoRepository
 
         return [
             'id' => $tentativa->id,
+            'numero_tentativa' => $tentativa->numero_tentativa,
             'data_referencia' => $tentativa->data_referencia->toDateString(),
         ];
+    }
+
+    public function numeroUltimaTentativa(int $solicitacaoId, int $ciclo): int
+    {
+        return (int) TentativaProcessamento::query()
+            ->where('solicitacao_reembolso_id', $solicitacaoId)
+            ->where('ciclo', $ciclo)
+            ->max('numero_tentativa');
+    }
+
+    public function interromperEmAndamento(
+        int $solicitacaoId,
+        int $ciclo,
+        CarbonInterface $finalizadaEm,
+        string $erro,
+    ): void {
+        TentativaProcessamento::query()
+            ->where('solicitacao_reembolso_id', $solicitacaoId)
+            ->where('ciclo', $ciclo)
+            ->where('situacao', SituacaoTentativa::EM_ANDAMENTO->value)
+            ->update([
+                'situacao' => SituacaoTentativa::INTERROMPIDA->value,
+                'finalizada_em' => $finalizadaEm,
+                'erro' => $erro,
+            ]);
     }
 
     public function estaEmAndamento(int $tentativaId): bool

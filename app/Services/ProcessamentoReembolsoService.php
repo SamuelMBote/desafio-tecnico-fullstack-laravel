@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DTOs\AnalisarSolicitacaoDTO;
+use App\DTOs\FalhaDefinitivaProcessamentoDTO;
 use App\DTOs\ProcessarSolicitacaoDTO;
 use App\DTOs\ResultadoAnaliseDespesaDTO;
 use App\DTOs\ResultadoConsolidadoDTO;
@@ -20,6 +21,8 @@ use UnexpectedValueException;
 
 class ProcessamentoReembolsoService
 {
+    public const LIMITE_TENTATIVAS = 3;
+
     private const LIMITE_DESPESA_CENTAVOS = 50_000;
 
     public function __construct(
@@ -60,10 +63,32 @@ class ProcessamentoReembolsoService
                 $this->tentativaRepository->finalizar($tentativa['id'], SituacaoTentativa::SUCESSO, $concluidaEm);
             });
         } catch (Throwable $excecao) {
-            $this->registrarFalha($dados, $tentativa['id'], $excecao);
+            $this->registrarFalha($dados, $tentativa['id'], $tentativa['numero_tentativa'], $excecao);
 
             throw $excecao;
         }
+    }
+
+    public function encerrarPorFalha(FalhaDefinitivaProcessamentoDTO $dados): void
+    {
+        DB::transaction(function () use ($dados): void {
+            $solicitacao = $this->solicitacaoRepository->buscarParaProcessamento(
+                $dados->solicitacaoId,
+                $dados->cicloProcessamento,
+            );
+
+            if ($solicitacao === null) {
+                return;
+            }
+
+            $this->tentativaRepository->interromperEmAndamento(
+                $dados->solicitacaoId,
+                $dados->cicloProcessamento,
+                now(),
+                $dados->erro,
+            );
+            $this->solicitacaoRepository->atualizarSituacao($solicitacao, SituacaoSolicitacao::FALHA);
+        });
     }
 
     /** @return list<ResultadoAnaliseDespesaDTO> */
@@ -121,7 +146,7 @@ class ProcessamentoReembolsoService
         return $resultados;
     }
 
-    /** @return array{id: int, data_referencia: string}|null */
+    /** @return array{id: int, numero_tentativa: int, data_referencia: string}|null */
     private function iniciarTentativa(ProcessarSolicitacaoDTO $dados): ?array
     {
         return DB::transaction(function () use ($dados): ?array {
@@ -134,11 +159,25 @@ class ProcessamentoReembolsoService
                 return null;
             }
 
+            $numeroUltimaTentativa = $this->tentativaRepository->numeroUltimaTentativa(
+                $dados->solicitacaoId,
+                $dados->cicloProcessamento,
+            );
+
+            if ($numeroUltimaTentativa >= self::LIMITE_TENTATIVAS) {
+                if ($solicitacao->situacao === SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO) {
+                    $this->solicitacaoRepository->atualizarSituacao($solicitacao, SituacaoSolicitacao::FALHA);
+                }
+
+                return null;
+            }
+
             $this->solicitacaoRepository->atualizarSituacao($solicitacao, SituacaoSolicitacao::PROCESSANDO);
 
             return $this->tentativaRepository->iniciar(
                 $dados->solicitacaoId,
                 $dados->cicloProcessamento,
+                $numeroUltimaTentativa + 1,
                 now(),
             );
         });
@@ -171,9 +210,13 @@ class ProcessamentoReembolsoService
         );
     }
 
-    private function registrarFalha(ProcessarSolicitacaoDTO $dados, int $tentativaId, Throwable $excecao): void
-    {
-        DB::transaction(function () use ($dados, $tentativaId, $excecao): void {
+    private function registrarFalha(
+        ProcessarSolicitacaoDTO $dados,
+        int $tentativaId,
+        int $numeroTentativa,
+        Throwable $excecao,
+    ): void {
+        DB::transaction(function () use ($dados, $tentativaId, $numeroTentativa, $excecao): void {
             $solicitacao = $this->solicitacaoRepository->buscarParaProcessamento(
                 $dados->solicitacaoId,
                 $dados->cicloProcessamento,
@@ -184,7 +227,11 @@ class ProcessamentoReembolsoService
             }
 
             $this->tentativaRepository->finalizar($tentativaId, SituacaoTentativa::FALHA, now(), $excecao::class);
-            $this->solicitacaoRepository->atualizarSituacao($solicitacao, SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO);
+            $situacao = $numeroTentativa >= self::LIMITE_TENTATIVAS
+                ? SituacaoSolicitacao::FALHA
+                : SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO;
+
+            $this->solicitacaoRepository->atualizarSituacao($solicitacao, $situacao);
         });
     }
 }
