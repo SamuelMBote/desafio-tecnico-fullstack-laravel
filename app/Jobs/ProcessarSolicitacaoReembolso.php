@@ -33,6 +33,8 @@ class ProcessarSolicitacaoReembolso implements ShouldQueue
         $processamentoService->processar(new ProcessarSolicitacaoDTO(
             solicitacaoId: $this->solicitacaoId,
             cicloProcessamento: $this->cicloProcessamento,
+            numeroReservaFila: $this->job !== null ? $this->attempts() : null,
+            jobUuid: $this->job?->uuid(),
         ));
     }
 
@@ -42,6 +44,17 @@ class ProcessarSolicitacaoReembolso implements ShouldQueue
             solicitacaoId: $this->solicitacaoId,
             cicloProcessamento: $this->cicloProcessamento,
             erro: $excecao !== null ? $excecao::class : 'Processamento encerrado com falha.',
+            numeroReservaFila: $this->job !== null ? $this->attempts() : null,
+            jobUuid: $this->job?->uuid(),
         ));
+    }
+
+    /** @return list<string> */
+    public function tags(): array
+    {
+        return [
+            'solicitacao:'.$this->solicitacaoId,
+            'ciclo:'.$this->solicitacaoId.':'.$this->cicloProcessamento,
+        ];
     }
 }

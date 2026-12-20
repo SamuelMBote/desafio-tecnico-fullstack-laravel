@@ -8,5 +8,7 @@ final readonly class FalhaDefinitivaProcessamentoDTO
         public int $solicitacaoId,
         public int $cicloProcessamento,
         public string $erro,
+        public ?int $numeroReservaFila = null,
+        public ?string $jobUuid = null,
     ) {}
 }
