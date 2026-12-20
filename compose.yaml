@@ -78,7 +78,7 @@ services:
     depends_on:
       init:
         condition: service_completed_successfully
-    command: ["php", "artisan", "queue:work", "database", "--queue=reembolsos", "--tries=3", "--timeout=60"]
+    command: ["php", "artisan", "queue:work", "database", "--queue=reembolsos", "--tries=3", "--backoff=10,30", "--timeout=60"]
     restart: unless-stopped
     stop_signal: SIGTERM
     stop_grace_period: 70s
