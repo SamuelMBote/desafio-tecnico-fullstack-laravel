@@ -21,6 +21,16 @@ export default defineConfig({
             formVariants: true,
         }),
     ],
+    server: {
+        host: '0.0.0.0',
+        port: 5173,
+        strictPort: true,
+        hmr: { host: '127.0.0.1' },
+        watch: {
+            usePolling: process.env.VITE_USE_POLLING === 'true',
+            ignored: ['**/vendor/**', '**/storage/**'],
+        },
+    },
     esbuild: {
         jsx: 'automatic',
     },

@@ -11,7 +11,7 @@ COPY docker/apache/000-default.conf /etc/apache2/sites-available/000-default.con
 
 WORKDIR /var/www/html
 
-FROM php-base AS build
+FROM php-base AS development
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 COPY --from=node:24-trixie-slim /usr/local/bin/node /usr/local/bin/node
@@ -29,10 +29,16 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-fund --no-audit
 
 COPY . .
+ARG DEV_UID=1000
+ARG DEV_GID=1000
 RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions \
-    storage/framework/views storage/logs \
+    storage/framework/views storage/logs node_modules/.vite node_modules/.vite-temp \
     && composer dump-autoload --optimize --no-interaction \
-    && VITE_APP_NAME=Reembolsos npm run build \
+    && chown -R "${DEV_UID}:${DEV_GID}" bootstrap/cache storage node_modules/.vite node_modules/.vite-temp
+
+FROM development AS build
+
+RUN VITE_APP_NAME=Reembolsos npm run build \
     && rm -rf node_modules
 
 FROM php-base AS runtime
