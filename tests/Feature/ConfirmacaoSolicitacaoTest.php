@@ -3,6 +3,7 @@
 use App\DTOs\ConfirmarSolicitacaoDTO;
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
+use App\Jobs\ProcessarSolicitacaoReembolso;
 use App\Models\Despesa;
 use App\Models\SolicitacaoReembolso;
 use App\Models\User;
@@ -10,9 +11,127 @@ use App\Services\SolicitacaoReembolsoService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Queue\Events\JobQueued;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 
 pest()->use(DatabaseTransactions::class);
+
+test('envia a solicitação pela rota e registra somente um Job real para o primeiro ciclo', function () {
+    $solicitacao = SolicitacaoReembolso::factory()->create([
+        'etapa_atual' => EtapaSolicitacao::REVISAO,
+        'cpf' => '52998224725',
+    ]);
+    Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create(['valor_centavos' => 3500]);
+    $ultimoJobId = DB::table('jobs')->max('id') ?? 0;
+    $url = route('solicitacoes.confirmar', $solicitacao->protocolo);
+
+    $this->actingAs($solicitacao->usuario)
+        ->post($url, ['protocolo' => (string) Str::ulid()])
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('mensagem_confirmacao', 'Solicitação enviada com sucesso. Aguarde o processamento.');
+
+    $this->get(route('dashboard'))
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->component('dashboard')
+            ->where('mensagemConfirmacao', 'Solicitação enviada com sucesso. Aguarde o processamento.')
+            ->where('solicitacoes.0.protocolo', $solicitacao->protocolo)
+            ->where('solicitacoes.0.situacao', SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO->value)
+            ->where('solicitacoes.0.url', null)
+        );
+
+    $this->post($url)
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('mensagem_confirmacao', 'Esta solicitação já foi enviada.');
+
+    $registro = DB::table('jobs')->where('id', '>', $ultimoJobId)->sole();
+    expect($registro->queue)->toBe('reembolsos');
+    expect($registro->attempts)->toBe(0);
+    $payload = json_decode($registro->payload, true, flags: JSON_THROW_ON_ERROR);
+    expect($payload['displayName'])->toBe(ProcessarSolicitacaoReembolso::class);
+    $job = unserialize($payload['data']['command'], ['allowed_classes' => [ProcessarSolicitacaoReembolso::class]]);
+    expect($job->solicitacaoId)->toBe($solicitacao->id);
+    expect($job->cicloProcessamento)->toBe(1);
+
+    $this->assertDatabaseHas('solicitacoes_reembolso', [
+        'id' => $solicitacao->id,
+        'situacao' => SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO->value,
+        'ciclo_processamento' => 1,
+        'total_solicitado_centavos' => 3500,
+    ]);
+});
+
+test('reverte a confirmação e o registro do Job quando o enfileiramento falha', function () {
+    $solicitacao = SolicitacaoReembolso::factory()->create([
+        'etapa_atual' => EtapaSolicitacao::REVISAO,
+        'cpf' => '52998224725',
+        'total_solicitado_centavos' => 100,
+    ]);
+    Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create(['valor_centavos' => 3500]);
+    $quantidadeJobs = DB::table('jobs')->count();
+    $this->actingAs($solicitacao->usuario);
+    Event::listen(JobQueued::class, function (JobQueued $evento): void {
+        if ($evento->job instanceof ProcessarSolicitacaoReembolso) {
+            throw new RuntimeException('Falha ao enfileirar o Job.');
+        }
+    });
+
+    expect(fn () => app(SolicitacaoReembolsoService::class)->confirmar(
+        new ConfirmarSolicitacaoDTO($solicitacao->usuario_id, $solicitacao->protocolo),
+    ))->toThrow(RuntimeException::class, 'Falha ao enfileirar o Job.');
+
+    $this->assertDatabaseCount('jobs', $quantidadeJobs);
+    $this->assertDatabaseHas('solicitacoes_reembolso', [
+        'id' => $solicitacao->id,
+        'situacao' => SituacaoSolicitacao::RASCUNHO->value,
+        'enviada_em' => null,
+        'ciclo_processamento' => 0,
+        'total_solicitado_centavos' => 100,
+    ]);
+});
+
+test('protege a rota de confirmação contra visitantes e outros usuários', function () {
+    $solicitacao = SolicitacaoReembolso::factory()->create([
+        'etapa_atual' => EtapaSolicitacao::REVISAO,
+        'cpf' => '52998224725',
+    ]);
+    Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create();
+    $quantidadeJobs = DB::table('jobs')->count();
+    $url = route('solicitacoes.confirmar', $solicitacao->protocolo);
+
+    $this->post($url)->assertRedirect(route('login'));
+    $this->actingAs(User::factory()->create())->post($url)->assertNotFound();
+
+    $this->assertDatabaseCount('jobs', $quantidadeJobs);
+    $this->assertDatabaseHas('solicitacoes_reembolso', [
+        'id' => $solicitacao->id,
+        'situacao' => SituacaoSolicitacao::RASCUNHO->value,
+    ]);
+});
+
+test('retorna à revisão com erro quando uma solicitação sem despesas é enviada', function () {
+    $solicitacao = SolicitacaoReembolso::factory()->create([
+        'etapa_atual' => EtapaSolicitacao::REVISAO,
+        'cpf' => '52998224725',
+    ]);
+    $quantidadeJobs = DB::table('jobs')->count();
+    $revisao = route('solicitacoes.revisao', $solicitacao->protocolo);
+
+    $this->actingAs($solicitacao->usuario)
+        ->from($revisao)
+        ->post(route('solicitacoes.confirmar', $solicitacao->protocolo))
+        ->assertRedirect($revisao)
+        ->assertSessionHasErrors(['despesas' => 'Adicione pelo menos uma despesa para confirmar a solicitação.']);
+
+    $this->assertDatabaseCount('jobs', $quantidadeJobs);
+    $this->assertDatabaseHas('solicitacoes_reembolso', [
+        'id' => $solicitacao->id,
+        'situacao' => SituacaoSolicitacao::RASCUNHO->value,
+    ]);
+});
 
 test('confirma solicitação revisada recalculando o total e registrando o primeiro ciclo de processamento', function () {
     $agora = now()->startOfSecond();
