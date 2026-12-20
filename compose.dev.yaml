@@ -10,6 +10,7 @@ services:
       - ./public:/var/www/html/public:ro
 
   vite:
+    container_name: laravel_vite
     image: contabilix/reembolsos:desenvolvimento
     build:
       context: .

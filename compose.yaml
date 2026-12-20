@@ -30,6 +30,7 @@ x-laravel: &laravel
 
 services:
   postgres:
+    container_name: laravel_postgres
     image: postgres:17
     environment:
       POSTGRES_DB: ${DB_DATABASE:-reembolsos}
@@ -46,6 +47,7 @@ services:
 
   init:
     <<: *laravel
+    container_name: laravel_init
     user: www-data
     environment:
       <<: *laravel-environment
@@ -57,6 +59,7 @@ services:
 
   app:
     <<: *laravel
+    container_name: laravel_app
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:80"
     depends_on:
@@ -70,6 +73,7 @@ services:
 
   worker:
     <<: *laravel
+    container_name: laravel_worker
     user: www-data
     depends_on:
       init:
