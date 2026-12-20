@@ -92,7 +92,7 @@ test('avança para revisão com despesas completas, data futura, comprovantes re
         ->post(route('solicitacoes.salvar-despesas', $solicitacao->protocolo), [
             'acao' => 'avancar',
             'despesas' => [
-                dadosDespesa($categoria, ['valor_centavos' => 50000, 'data_despesa' => $dataFutura]),
+                dadosDespesa($categoria, ['valor_centavos' => 50000, 'data_despesa' => $dataFutura, 'observacoes' => 'Gasto durante reunião']),
                 dadosDespesa($categoria, ['valor_centavos' => 70199, 'data_despesa' => $dataFutura]),
             ],
         ])
@@ -113,6 +113,20 @@ test('avança para revisão com despesas completas, data futura, comprovantes re
     $this->get(route('solicitacoes.revisao', $solicitacao->protocolo))
         ->assertInertia(fn (Assert $pagina) => $pagina
             ->component('solicitacoes/revisao')
+            ->where('protocolo', $solicitacao->protocolo)
+            ->where('identificacao.nome_solicitante', $solicitacao->nome_solicitante)
+            ->where('identificacao.cpf', $solicitacao->cpf)
+            ->where('identificacao.email', $solicitacao->email)
+            ->where('identificacao.departamento', $solicitacao->departamento)
+            ->where('identificacao.justificativa', $solicitacao->justificativa)
+            ->has('despesas', 2)
+            ->where('despesas.0.categoria_nome', $categoria->nome)
+            ->where('despesas.0.descricao', 'Deslocamento para reunião')
+            ->where('despesas.0.data_despesa', $dataFutura)
+            ->where('despesas.0.valor_centavos', 50000)
+            ->where('despesas.0.numero_comprovante', '000123')
+            ->where('despesas.0.observacoes', 'Gasto durante reunião')
+            ->where('despesas.1.valor_centavos', 70199)
             ->where('totalCentavos', 120199)
         );
 
@@ -404,4 +418,16 @@ test('categoria utilizada por uma despesa salva passa a ficar bloqueada na gest�
         ->assertSessionHasErrors('categoria');
 
     $this->assertModelExists($categoria);
+});
+
+test('outro usuário não pode consultar a revisão de um rascunho', function () {
+    $solicitacao = SolicitacaoReembolso::factory()->create([
+        'etapa_atual' => EtapaSolicitacao::REVISAO,
+    ]);
+    Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create();
+    $usuario = User::factory()->create();
+
+    $this->actingAs($usuario)
+        ->get(route('solicitacoes.revisao', $solicitacao->protocolo))
+        ->assertNotFound();
 });
