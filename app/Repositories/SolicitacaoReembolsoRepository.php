@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\EtapaSolicitacao;
+use App\Enums\SituacaoSolicitacao;
 use App\Models\SolicitacaoReembolso;
 
 class SolicitacaoReembolsoRepository
@@ -52,6 +53,13 @@ class SolicitacaoReembolsoRepository
         return $this->buscarDoUsuario($usuarioId, $protocolo, bloquear: true);
     }
 
+    public function dadosIdentificacao(SolicitacaoReembolso $solicitacao): array
+    {
+        return $solicitacao->only([
+            'nome_solicitante', 'cpf', 'email', 'departamento', 'justificativa',
+        ]);
+    }
+
     public function atualizarIdentificacao(
         SolicitacaoReembolso $solicitacao,
         SalvarIdentificacaoDTO $dados,
@@ -76,6 +84,21 @@ class SolicitacaoReembolsoRepository
     {
         $solicitacao->etapa_atual = $etapa;
         $solicitacao->total_solicitado_centavos = $totalCentavos;
+
+        $solicitacao->save();
+    }
+
+    public function registrarConfirmacao(SolicitacaoReembolso $solicitacao, int $totalCentavos): void
+    {
+        $solicitacao->situacao = SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO;
+        $solicitacao->enviada_em = now();
+        $solicitacao->ciclo_processamento = 1;
+        $solicitacao->total_solicitado_centavos = $totalCentavos;
+        $solicitacao->total_aprovado_centavos = null;
+        $solicitacao->total_reprovado_centavos = null;
+        $solicitacao->quantidade_aprovada = null;
+        $solicitacao->quantidade_reprovada = null;
+        $solicitacao->concluida_em = null;
 
         $solicitacao->save();
     }

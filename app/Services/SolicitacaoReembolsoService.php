@@ -2,19 +2,27 @@
 
 namespace App\Services;
 
+use App\Concerns\RegrasValidacaoDespesas;
+use App\Concerns\RegrasValidacaoIdentificacao;
+use App\DTOs\ConfirmarSolicitacaoDTO;
 use App\DTOs\ConsultarRascunhoDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\AcaoIdentificacao;
 use App\Enums\EtapaSolicitacao;
+use App\Enums\SituacaoSolicitacao;
 use App\Repositories\DespesaRepository;
 use App\Repositories\SolicitacaoReembolsoRepository;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class SolicitacaoReembolsoService
 {
+    use RegrasValidacaoDespesas, RegrasValidacaoIdentificacao;
+
     public const LIMITE_TOTAL_CENTAVOS = 999_999_999_999;
 
     public function __construct(
@@ -43,9 +51,7 @@ class SolicitacaoReembolsoService
             'protocolo' => $solicitacao->protocolo,
             'etapa_atual' => $solicitacao->etapa_atual,
             'total_solicitado_centavos' => $solicitacao->total_solicitado_centavos,
-            'identificacao' => $solicitacao->only([
-                'nome_solicitante', 'cpf', 'email', 'departamento', 'justificativa',
-            ]),
+            'identificacao' => $this->solicitacaoRepository->dadosIdentificacao($solicitacao),
         ];
     }
 
@@ -55,7 +61,7 @@ class SolicitacaoReembolsoService
 
         return [
             ...$rascunho,
-            'revisao_disponivel' => $this->totalDespesasCompletas($rascunho['id']) !== null,
+            'revisao_disponivel' => $this->totalDespesasCompletas($this->despesaRepository->listarDaSolicitacao($rascunho['id'])) !== null,
         ];
     }
 
@@ -75,7 +81,7 @@ class SolicitacaoReembolsoService
             $totalCentavos = null;
 
             if ($etapa === EtapaSolicitacao::REVISAO) {
-                $totalCentavos = $this->totalDespesasCompletas($solicitacao->id);
+                $totalCentavos = $this->totalDespesasCompletas($this->despesaRepository->listarDaSolicitacao($solicitacao->id));
 
                 if ($totalCentavos === null) {
                     throw ValidationException::withMessages([
@@ -90,10 +96,63 @@ class SolicitacaoReembolsoService
         });
     }
 
-    private function totalDespesasCompletas(int $solicitacaoId): ?int
+    /** @return bool Indica se a confirmação ocorreu pela primeira vez. */
+    public function confirmar(ConfirmarSolicitacaoDTO $dados): bool
     {
-        $despesas = $this->despesaRepository->listarDaSolicitacao($solicitacaoId);
+        return DB::transaction(function () use ($dados): bool {
+            $solicitacao = $this->solicitacaoRepository->buscarDoUsuario(
+                $dados->usuarioId,
+                $dados->protocolo,
+                bloquear: true,
+            );
 
+            Gate::authorize('confirmar', $solicitacao);
+
+            if ($solicitacao->situacao !== SituacaoSolicitacao::RASCUNHO) {
+                return false;
+            }
+
+            if ($solicitacao->etapa_atual !== EtapaSolicitacao::REVISAO) {
+                throw ValidationException::withMessages([
+                    'solicitacao' => 'Conclua as etapas do formulário antes de confirmar a solicitação.',
+                ]);
+            }
+
+            $despesas = $this->despesaRepository->listarDaSolicitacao($solicitacao->id);
+
+            Validator::make([
+                ...$this->solicitacaoRepository->dadosIdentificacao($solicitacao),
+                'despesas' => array_map(fn (array $despesa): array => Arr::only($despesa, [
+                    'id', 'categoria_id', 'descricao', 'data_despesa', 'valor_centavos', 'numero_comprovante', 'observacoes',
+                ]), $despesas),
+            ], [
+                ...$this->regrasIdentificacao(true),
+                ...$this->regrasDespesas(true),
+            ], [
+                ...$this->mensagensDespesas(),
+                'despesas.required' => 'Adicione pelo menos uma despesa para confirmar a solicitação.',
+                'despesas.min' => 'Adicione pelo menos uma despesa para confirmar a solicitação.',
+            ], [
+                ...$this->atributosIdentificacao(),
+                ...$this->atributosDespesas(),
+            ])->validate();
+
+            $totalCentavos = $this->totalDespesasCompletas($despesas);
+
+            if ($totalCentavos === null) {
+                throw ValidationException::withMessages([
+                    'despesas' => 'Revise os campos das despesas e o limite do valor total solicitado.',
+                ]);
+            }
+
+            $this->solicitacaoRepository->registrarConfirmacao($solicitacao, $totalCentavos);
+
+            return true;
+        });
+    }
+
+    private function totalDespesasCompletas(array $despesas): ?int
+    {
         if ($despesas === []) {
             return null;
         }
