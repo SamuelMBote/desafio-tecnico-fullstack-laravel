@@ -6,7 +6,9 @@ use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
 use App\Http\Requests\SalvarIdentificacaoRequest;
+use App\Models\CategoriaDespesa;
 use App\Models\SolicitacaoReembolso;
+use App\Services\CategoriaDespesaService;
 use App\Services\SolicitacaoReembolsoService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,6 +20,7 @@ class SolicitacaoReembolsoController extends Controller
 {
     public function __construct(
         private readonly SolicitacaoReembolsoService $solicitacaoService,
+        private readonly CategoriaDespesaService $categoriaService,
     ) {}
 
     public function listar(Request $request): Response
@@ -107,6 +110,12 @@ class SolicitacaoReembolsoController extends Controller
 
         return Inertia::render('solicitacoes/despesas', [
             'protocolo' => $solicitacao->protocolo,
+            'categorias' => $this->categoriaService->listar()
+                ->map(fn (CategoriaDespesa $categoria): array => [
+                    'id' => $categoria->id,
+                    'nome' => $categoria->nome,
+                    'em_uso' => (bool) $categoria->despesas_exists,
+                ]),
         ]);
     }
 }
