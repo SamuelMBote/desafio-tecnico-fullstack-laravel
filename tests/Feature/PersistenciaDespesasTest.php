@@ -8,6 +8,7 @@ use App\Models\SolicitacaoReembolso;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 pest()->use(DatabaseTransactions::class);
@@ -24,6 +25,94 @@ function dadosDespesa(CategoriaDespesa $categoria, array $alteracoes = []): arra
         'observacoes' => null,
     ], $alteracoes);
 }
+
+test('navega pelas três etapas validando alterações e recuperando os dados persistidos', function () {
+    Queue::fake();
+    $usuario = User::factory()->create();
+    $categoria = CategoriaDespesa::factory()->create();
+    $protocolo = strtolower((string) Str::ulid());
+    $identificacao = [
+        'acao' => 'avancar',
+        'nome_solicitante' => 'Maria da Silva',
+        'cpf' => '52998224725',
+        'email' => 'maria@example.com',
+        'departamento' => 'Financeiro',
+        'justificativa' => 'Viagem de trabalho',
+    ];
+    $rotaIdentificacao = route('solicitacoes.identificacao', $protocolo);
+    $rotaDespesas = route('solicitacoes.despesas', $protocolo);
+    $rotaRevisao = route('solicitacoes.revisao', $protocolo);
+    $salvarIdentificacao = route('solicitacoes.salvar-identificacao', $protocolo);
+    $salvarDespesas = route('solicitacoes.salvar-despesas', $protocolo);
+
+    $this->actingAs($usuario)
+        ->post($salvarIdentificacao, $identificacao)
+        ->assertRedirect($rotaDespesas);
+
+    $this->post($salvarDespesas, [
+        'acao' => 'avancar',
+        'despesas' => [dadosDespesa($categoria)],
+    ])->assertRedirect($rotaRevisao);
+
+    $solicitacao = SolicitacaoReembolso::query()->where('protocolo', $protocolo)->sole();
+    $despesa = $solicitacao->despesas()->sole();
+
+    $this->get($rotaIdentificacao)
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('identificacao.departamento', 'Financeiro')
+            ->where('revisaoDisponivel', true)
+        );
+
+    $this->from($rotaIdentificacao)
+        ->post($salvarIdentificacao, [
+            ...$identificacao,
+            'acao' => 'revisar',
+            'email' => 'invalido',
+        ])
+        ->assertRedirect($rotaIdentificacao)
+        ->assertSessionHasErrors('email');
+
+    $this->post($salvarIdentificacao, [
+        ...$identificacao,
+        'acao' => 'revisar',
+        'departamento' => 'Comercial',
+    ])->assertRedirect($rotaRevisao);
+
+    $this->get($rotaDespesas)
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('despesas.0.id', $despesa->id)
+            ->where('despesas.0.valor_centavos', 12550)
+        );
+
+    $this->post($salvarDespesas, [
+        'acao' => 'voltar',
+        'despesas' => [dadosDespesa($categoria, ['id' => $despesa->id, 'valor_centavos' => 20000])],
+    ])->assertRedirect($rotaIdentificacao);
+
+    $this->get($rotaIdentificacao)
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('identificacao.departamento', 'Comercial')
+            ->where('revisaoDisponivel', true)
+        );
+
+    $this->post($salvarIdentificacao, [
+        ...$identificacao,
+        'acao' => 'revisar',
+        'departamento' => 'Comercial',
+    ])->assertRedirect($rotaRevisao);
+
+    $this->get($rotaRevisao)
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('identificacao.email', 'maria@example.com')
+            ->where('identificacao.departamento', 'Comercial')
+            ->has('despesas', 1)
+            ->where('despesas.0.id', $despesa->id)
+            ->where('despesas.0.valor_centavos', 20000)
+            ->where('totalCentavos', 20000)
+        );
+
+    Queue::assertNothingPushed();
+});
 
 test('visitante não pode salvar despesas', function () {
     $solicitacao = SolicitacaoReembolso::factory()->create(['etapa_atual' => EtapaSolicitacao::DESPESAS]);
