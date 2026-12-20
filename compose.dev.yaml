@@ -8,6 +8,8 @@ services:
       - ./lang:/var/www/html/lang:ro
       - ./database:/var/www/html/database:ro
       - ./public:/var/www/html/public:ro
+      - ./tests:/var/www/html/tests:ro
+      - ./phpunit.xml:/var/www/html/phpunit.xml:ro
 
   vite:
     container_name: laravel_vite
