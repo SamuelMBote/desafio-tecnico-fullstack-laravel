@@ -11,6 +11,14 @@ services:
       - ./tests:/var/www/html/tests:ro
       - ./phpunit.xml:/var/www/html/phpunit.xml:ro
 
+  worker:
+    volumes:
+      - ./app:/var/www/html/app:ro
+      - ./config:/var/www/html/config:ro
+      - ./routes:/var/www/html/routes:ro
+      - ./lang:/var/www/html/lang:ro
+      - ./database:/var/www/html/database:ro
+
   vite:
     container_name: laravel_vite
     image: contabilix/reembolsos:desenvolvimento
