@@ -14,7 +14,7 @@ import {
 
 type Props = Pick<
     ComponentProps<'button'>,
-    'id' | 'aria-invalid' | 'aria-describedby'
+    'id' | 'aria-invalid' | 'aria-describedby' | 'disabled'
 > & {
     valor: string;
     aoAlterar: (valor: string) => void;

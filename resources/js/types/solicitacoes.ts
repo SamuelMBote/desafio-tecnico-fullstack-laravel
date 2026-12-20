@@ -14,3 +14,30 @@ export type SolicitacaoResumo = {
     concluida_em: string | null;
     url?: string | null;
 };
+
+export type DespesaEmEdicao = {
+    chave: number;
+    id: number | null;
+    categoria_id: number | null;
+    descricao: string;
+    data_despesa: string;
+    valor: string;
+    numero_comprovante: string;
+    observacoes: string;
+};
+
+export type CategoriaDespesa = {
+    id: number;
+    nome: string;
+    em_uso: boolean;
+};
+
+export type DespesaPersistida = {
+    id: number;
+    categoria_id: number | null;
+    descricao: string | null;
+    data_despesa: string | null;
+    valor_centavos: number | null;
+    numero_comprovante: string | null;
+    observacoes: string | null;
+};
