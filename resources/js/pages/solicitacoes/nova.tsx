@@ -15,37 +15,23 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
+import { formatarCpf } from '@/lib/cpf';
 import { dashboard } from '@/routes';
 import {
     identificacao as rotaIdentificacao,
     nova,
     salvarIdentificacao,
 } from '@/routes/solicitacoes';
-import type { BreadcrumbItem } from '@/types';
+import type { BreadcrumbItem, IdentificacaoSolicitante } from '@/types';
 
 type Props = {
     protocolo: string;
     editando?: boolean;
     revisaoDisponivel?: boolean;
-    identificacao: {
-        nome_solicitante: string | null;
-        cpf: string | null;
-        email: string | null;
-        departamento: string | null;
-        justificativa: string | null;
-    };
+    identificacao: IdentificacaoSolicitante;
 };
 
 type AcaoIdentificacao = 'avancar' | 'salvar' | 'revisar';
-
-function formatarCpf(valor: string): string {
-    return valor
-        .replace(/\D/g, '')
-        .slice(0, 11)
-        .replace(/^(\d{3})(\d)/, '$1.$2')
-        .replace(/^(\d{3}\.\d{3})(\d)/, '$1.$2')
-        .replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/, '$1-$2');
-}
 
 export default function NovaSolicitacao({
     protocolo,

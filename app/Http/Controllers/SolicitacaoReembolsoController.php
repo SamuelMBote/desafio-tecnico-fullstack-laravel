@@ -145,7 +145,7 @@ class SolicitacaoReembolsoController extends Controller
 
     public function revisao(Request $request): Response|RedirectResponse
     {
-        $rascunho = $this->solicitacaoService->consultarRascunho($this->dadosConsulta($request));
+        $rascunho = $this->despesaService->consultar($this->dadosConsulta($request));
 
         if ($rascunho['etapa_atual'] !== EtapaSolicitacao::REVISAO) {
             return to_route(
@@ -158,6 +158,8 @@ class SolicitacaoReembolsoController extends Controller
 
         return Inertia::render('solicitacoes/revisao', [
             'protocolo' => $rascunho['protocolo'],
+            'identificacao' => $rascunho['identificacao'],
+            'despesas' => $rascunho['despesas'],
             'totalCentavos' => $rascunho['total_solicitado_centavos'],
         ]);
     }

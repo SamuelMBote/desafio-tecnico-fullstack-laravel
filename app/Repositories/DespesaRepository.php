@@ -7,16 +7,18 @@ use App\Models\Despesa;
 
 class DespesaRepository
 {
-    /** @return list<array{id: int, categoria_id: int|null, descricao: string|null, data_despesa: string|null, valor_centavos: int|null, numero_comprovante: string|null, observacoes: string|null}> */
+    /** @return list<array{id: int, categoria_id: int|null, categoria_nome: string|null, descricao: string|null, data_despesa: string|null, valor_centavos: int|null, numero_comprovante: string|null, observacoes: string|null}> */
     public function listarDaSolicitacao(int $solicitacaoId): array
     {
         return Despesa::query()
-            ->where('solicitacao_reembolso_id', $solicitacaoId)
-            ->orderBy('id')
-            ->get()
+            ->leftJoin('categorias_despesa as categorias', 'categorias.id', '=', 'despesas.categoria_id')
+            ->where('despesas.solicitacao_reembolso_id', $solicitacaoId)
+            ->orderBy('despesas.id')
+            ->get(['despesas.*', 'categorias.nome as categoria_nome'])
             ->map(fn (Despesa $despesa): array => [
                 'id' => $despesa->id,
                 'categoria_id' => $despesa->categoria_id,
+                'categoria_nome' => $despesa->categoria_nome,
                 'descricao' => $despesa->descricao,
                 'data_despesa' => $despesa->data_despesa?->toDateString(),
                 'valor_centavos' => $despesa->valor_centavos,

@@ -15,6 +15,14 @@ export type SolicitacaoResumo = {
     url?: string | null;
 };
 
+export type IdentificacaoSolicitante = {
+    nome_solicitante: string | null;
+    cpf: string | null;
+    email: string | null;
+    departamento: string | null;
+    justificativa: string | null;
+};
+
 export type DespesaEmEdicao = {
     chave: number;
     id: number | null;
@@ -35,6 +43,7 @@ export type CategoriaDespesa = {
 export type DespesaPersistida = {
     id: number;
     categoria_id: number | null;
+    categoria_nome: string | null;
     descricao: string | null;
     data_despesa: string | null;
     valor_centavos: number | null;
