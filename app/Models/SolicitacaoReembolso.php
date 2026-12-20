@@ -4,14 +4,17 @@ namespace App\Models;
 
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
+use Database\Factories\SolicitacaoReembolsoFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SolicitacaoReembolso extends Model
 {
-    use HasUlids;
+    /** @use HasFactory<SolicitacaoReembolsoFactory> */
+    use HasFactory, HasUlids;
 
     protected $table = 'solicitacoes_reembolso';
 

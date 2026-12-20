@@ -3,11 +3,16 @@
 namespace App\Models;
 
 use App\Enums\SituacaoTentativa;
+use Database\Factories\TentativaProcessamentoFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TentativaProcessamento extends Model
 {
+    /** @use HasFactory<TentativaProcessamentoFactory> */
+    use HasFactory;
+
     protected $table = 'tentativas_processamento';
 
     protected $fillable = [
