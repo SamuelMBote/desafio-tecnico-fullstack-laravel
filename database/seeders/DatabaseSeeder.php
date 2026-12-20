@@ -12,6 +12,8 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->call(CategoriaDespesaSeeder::class);
+
         User::firstOrCreate(
             ['email' => 'demo@example.com'],
             [
