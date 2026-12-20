@@ -2,6 +2,7 @@
 
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
+use App\Models\Despesa;
 use App\Models\SolicitacaoReembolso;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -264,3 +265,108 @@ test('solicitação enviada não pode ter sua identificação editada', function
     SituacaoSolicitacao::PROCESSADA,
     SituacaoSolicitacao::FALHA,
 ]);
+
+test('permite ir diretamente da identificação à revisão com despesas completas salvas', function () {
+    Queue::fake();
+    $solicitacao = SolicitacaoReembolso::factory()->create([
+        'etapa_atual' => EtapaSolicitacao::IDENTIFICACAO,
+    ]);
+    $despesa = Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create([
+        'valor_centavos' => 25050,
+    ]);
+    $rota = route('solicitacoes.identificacao', $solicitacao->protocolo);
+
+    $this->actingAs($solicitacao->usuario)
+        ->get($rota)
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->component('solicitacoes/nova')
+            ->where('revisaoDisponivel', true)
+        );
+
+    $this->from($rota)
+        ->post(route('solicitacoes.salvar-identificacao', $solicitacao->protocolo), array_replace(dadosIdentificacao(), [
+            'acao' => 'revisar',
+            'departamento' => 'Comercial',
+        ]))
+        ->assertRedirect(route('solicitacoes.revisao', $solicitacao->protocolo));
+
+    $this->assertDatabaseHas('solicitacoes_reembolso', [
+        'id' => $solicitacao->id,
+        'departamento' => 'Comercial',
+        'etapa_atual' => EtapaSolicitacao::REVISAO->value,
+        'situacao' => SituacaoSolicitacao::RASCUNHO->value,
+        'total_solicitado_centavos' => 25050,
+    ]);
+    $this->assertModelExists($despesa);
+    expect($solicitacao->despesas()->count())->toBe(1);
+    Queue::assertNothingPushed();
+});
+
+test('mantém a revisão indisponível e rejeita o avanço direto sem despesas completas', function (string $tipo) {
+    $solicitacao = SolicitacaoReembolso::factory()->create([
+        'etapa_atual' => EtapaSolicitacao::IDENTIFICACAO,
+        'departamento' => 'Departamento original',
+    ]);
+
+    if ($tipo === 'incompleta') {
+        Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create();
+        Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create([
+            'categoria_id' => null,
+        ]);
+    }
+
+    $rota = route('solicitacoes.identificacao', $solicitacao->protocolo);
+
+    $this->actingAs($solicitacao->usuario)
+        ->get($rota)
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('revisaoDisponivel', false)
+        );
+
+    $this->from($rota)
+        ->post(route('solicitacoes.salvar-identificacao', $solicitacao->protocolo), array_replace(dadosIdentificacao(), [
+            'acao' => 'revisar',
+            'departamento' => 'Comercial',
+        ]))
+        ->assertRedirect($rota)
+        ->assertSessionHasErrors('acao');
+
+    $this->assertDatabaseHas('solicitacoes_reembolso', [
+        'id' => $solicitacao->id,
+        'etapa_atual' => EtapaSolicitacao::IDENTIFICACAO->value,
+        'departamento' => 'Departamento original',
+    ]);
+})->with(['sem despesas', 'incompleta']);
+
+test('exige identificação completa ao avançar diretamente para revisão', function () {
+    $solicitacao = SolicitacaoReembolso::factory()->create([
+        'etapa_atual' => EtapaSolicitacao::IDENTIFICACAO,
+        'cpf' => '52998224725',
+    ]);
+    Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create();
+
+    $this->actingAs($solicitacao->usuario)
+        ->post(route('solicitacoes.salvar-identificacao', $solicitacao->protocolo), [
+            'acao' => 'revisar',
+        ])
+        ->assertSessionHasErrors(['nome_solicitante', 'cpf', 'email', 'departamento', 'justificativa']);
+
+    $this->assertDatabaseHas('solicitacoes_reembolso', [
+        'id' => $solicitacao->id,
+        'etapa_atual' => EtapaSolicitacao::IDENTIFICACAO->value,
+        'cpf' => '52998224725',
+    ]);
+});
+
+test('não cria novo rascunho ao tentar ir diretamente à revisão sem despesas', function () {
+    $usuario = User::factory()->create();
+    $protocolo = strtolower((string) Str::ulid());
+
+    $this->actingAs($usuario)
+        ->post(route('solicitacoes.salvar-identificacao', $protocolo), array_replace(dadosIdentificacao(), [
+            'acao' => 'revisar',
+        ]))
+        ->assertSessionHasErrors('acao');
+
+    $this->assertDatabaseMissing('solicitacoes_reembolso', ['protocolo' => $protocolo]);
+});
