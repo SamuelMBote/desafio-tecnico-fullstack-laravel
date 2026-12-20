@@ -10,9 +10,11 @@ use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\AcaoIdentificacao;
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
+use App\Jobs\ProcessarSolicitacaoReembolso;
 use App\Repositories\DespesaRepository;
 use App\Repositories\SolicitacaoReembolsoRepository;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -146,6 +148,11 @@ class SolicitacaoReembolsoService
             }
 
             $this->solicitacaoRepository->registrarConfirmacao($solicitacao, $totalCentavos);
+
+            Bus::dispatch(new ProcessarSolicitacaoReembolso(
+                solicitacaoId: $solicitacao->id,
+                cicloProcessamento: $solicitacao->ciclo_processamento,
+            ));
 
             return true;
         });

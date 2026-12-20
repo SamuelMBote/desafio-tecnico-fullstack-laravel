@@ -1,5 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import {
+    CheckCircle2,
     ChevronLeft,
     ChevronRight,
     Eye,
@@ -12,6 +13,7 @@ import {
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import SeletorData from '@/components/seletor-data';
+import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -137,9 +139,13 @@ function SolicitacaoLinha({ solicitacao }: { solicitacao: SolicitacaoResumo }) {
 
 type Props = {
     solicitacoes?: SolicitacaoResumo[];
+    mensagemConfirmacao?: string | null;
 };
 
-export default function MinhasSolicitacoes({ solicitacoes = [] }: Props) {
+export default function MinhasSolicitacoes({
+    solicitacoes = [],
+    mensagemConfirmacao,
+}: Props) {
     const [filtros, setFiltros] = useState<Filtros>(filtrosIniciais);
     const [filtrosAplicados, setFiltrosAplicados] =
         useState<Filtros>(filtrosIniciais);
@@ -219,6 +225,13 @@ export default function MinhasSolicitacoes({ solicitacoes = [] }: Props) {
                         </Link>
                     </Button>
                 </header>
+
+                {mensagemConfirmacao && (
+                    <Alert role="status">
+                        <CheckCircle2 />
+                        <AlertTitle>{mensagemConfirmacao}</AlertTitle>
+                    </Alert>
+                )}
 
                 <section
                     aria-label="Solicitações de reembolso"

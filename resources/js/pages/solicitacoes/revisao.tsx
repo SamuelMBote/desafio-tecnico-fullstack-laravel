@@ -1,6 +1,7 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { format, parseISO } from 'date-fns';
 import { ArrowLeft, PencilLine, Save, Send } from 'lucide-react';
+import { useState } from 'react';
 import IndicadorEtapasSolicitacao from '@/components/indicador-etapas-solicitacao';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,12 +11,27 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
 import { formatarCpf } from '@/lib/cpf';
 import { cn } from '@/lib/utils';
 import { formatarValorEmReais } from '@/lib/valores-monetarios';
 import { dashboard } from '@/routes';
-import { despesas, identificacao, revisao } from '@/routes/solicitacoes';
+import {
+    confirmar,
+    despesas,
+    identificacao,
+    revisao,
+} from '@/routes/solicitacoes';
 import type {
     BreadcrumbItem,
     DespesaPersistida,
@@ -54,6 +70,16 @@ export default function Revisao({
     despesas: despesasSalvas,
     totalCentavos,
 }: Props) {
+    const [confirmacaoAberta, setConfirmacaoAberta] = useState(false);
+    const formulario = useForm<Record<string, string>>({});
+
+    function confirmarSolicitacao() {
+        formulario.post(confirmar.url(protocolo), {
+            preserveScroll: true,
+            onSuccess: () => setConfirmacaoAberta(false),
+        });
+    }
+
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Minhas solicitações', href: dashboard() },
         { title: 'Revisão', href: revisao(protocolo) },
@@ -249,16 +275,83 @@ export default function Revisao({
                                         Salvar rascunho e sair
                                     </Link>
                                 </Button>
-                                <Button type="button" disabled>
-                                    <Send />
-                                    Confirmar solicitação
-                                </Button>
+                                <Dialog
+                                    open={confirmacaoAberta}
+                                    onOpenChange={(aberto) => {
+                                        if (!formulario.processing) {
+                                            formulario.clearErrors();
+                                            setConfirmacaoAberta(aberto);
+                                        }
+                                    }}
+                                >
+                                    <DialogTrigger asChild>
+                                        <Button type="button">
+                                            <Send />
+                                            Confirmar solicitação
+                                        </Button>
+                                    </DialogTrigger>
+                                    <DialogContent className="[&>button]:cursor-pointer">
+                                        <DialogHeader>
+                                            <DialogTitle>
+                                                Confirmar envio da solicitação?
+                                            </DialogTitle>
+                                            <DialogDescription>
+                                                Após confirmar, os dados não
+                                                poderão mais ser alterados. A
+                                                solicitação será encaminhada
+                                                para análise em segundo plano.
+                                            </DialogDescription>
+                                        </DialogHeader>
+                                        <div className="rounded-md border bg-muted/30 p-3">
+                                            <p className="text-sm text-muted-foreground">
+                                                Valor total solicitado
+                                            </p>
+                                            <p className="text-lg font-semibold tabular-nums">
+                                                {formatarValorEmReais(
+                                                    totalCentavos,
+                                                )}
+                                            </p>
+                                        </div>
+                                        {formulario.hasErrors && (
+                                            <ul
+                                                role="alert"
+                                                className="space-y-1 text-sm text-destructive"
+                                            >
+                                                {Object.entries(
+                                                    formulario.errors,
+                                                ).map(([campo, mensagem]) => (
+                                                    <li key={campo}>
+                                                        {mensagem}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                        <DialogFooter>
+                                            <DialogClose asChild>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    disabled={
+                                                        formulario.processing
+                                                    }
+                                                >
+                                                    Cancelar
+                                                </Button>
+                                            </DialogClose>
+                                            <Button
+                                                type="button"
+                                                onClick={confirmarSolicitacao}
+                                                disabled={formulario.processing}
+                                            >
+                                                {formulario.processing
+                                                    ? 'Enviando...'
+                                                    : 'Confirmar envio'}
+                                            </Button>
+                                        </DialogFooter>
+                                    </DialogContent>
+                                </Dialog>
                             </div>
                         </div>
-                        <p className="text-right text-sm text-muted-foreground">
-                            O envio será habilitado na próxima etapa de
-                            desenvolvimento.
-                        </p>
                     </div>
                 </Card>
             </div>

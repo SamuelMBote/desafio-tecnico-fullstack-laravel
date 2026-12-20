@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\DTOs\ConfirmarSolicitacaoDTO;
 use App\DTOs\ConsultarRascunhoDTO;
 use App\DTOs\DespesaDTO;
 use App\DTOs\SalvarDespesasDTO;
@@ -10,6 +11,7 @@ use App\Enums\AcaoDespesas;
 use App\Enums\AcaoIdentificacao;
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
+use App\Http\Requests\ConfirmarSolicitacaoRequest;
 use App\Http\Requests\SalvarDespesasRequest;
 use App\Http\Requests\SalvarIdentificacaoRequest;
 use App\Services\CategoriaDespesaService;
@@ -31,6 +33,7 @@ class SolicitacaoReembolsoController extends Controller
     public function listar(Request $request): Response
     {
         return Inertia::render('dashboard', [
+            'mensagemConfirmacao' => $request->session()->get('mensagem_confirmacao'),
             'solicitacoes' => array_map(fn (array $solicitacao): array => [
                 ...$solicitacao,
                 'url' => $solicitacao['situacao'] === SituacaoSolicitacao::RASCUNHO->value
@@ -162,6 +165,21 @@ class SolicitacaoReembolsoController extends Controller
             'despesas' => $rascunho['despesas'],
             'totalCentavos' => $rascunho['total_solicitado_centavos'],
         ]);
+    }
+
+    public function confirmar(ConfirmarSolicitacaoRequest $request): RedirectResponse
+    {
+        $confirmada = $this->solicitacaoService->confirmar(new ConfirmarSolicitacaoDTO(
+            usuarioId: $request->user()->id,
+            protocolo: strtolower($request->validated('protocolo')),
+        ));
+
+        return to_route('dashboard')->with(
+            'mensagem_confirmacao',
+            $confirmada
+                ? 'Solicitação enviada com sucesso. Aguarde o processamento.'
+                : 'Esta solicitação já foi enviada.',
+        );
     }
 
     private function dadosConsulta(Request $request): ConsultarRascunhoDTO

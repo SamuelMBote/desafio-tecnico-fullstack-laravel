@@ -18,6 +18,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('solicitacoes/{protocolo}/despesas', [SolicitacaoReembolsoController::class, 'salvarDespesas'])
         ->whereUlid('protocolo')->name('solicitacoes.salvar-despesas');
     Route::get('solicitacoes/{solicitacao}/revisao', [SolicitacaoReembolsoController::class, 'revisao'])->whereUlid('solicitacao')->name('solicitacoes.revisao');
+    Route::post('solicitacoes/{protocolo}/confirmar', [SolicitacaoReembolsoController::class, 'confirmar'])
+        ->whereUlid('protocolo')->name('solicitacoes.confirmar');
 
     Route::post('categorias-despesa', [CategoriaDespesaController::class, 'cadastrar'])->name('categorias.cadastrar');
     Route::patch('categorias-despesa/{categoria}', [CategoriaDespesaController::class, 'atualizar'])->whereNumber('categoria')->name('categorias.atualizar');
