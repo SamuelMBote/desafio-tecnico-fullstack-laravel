@@ -3,7 +3,10 @@
 namespace App\Repositories;
 
 use App\DTOs\DespesaDTO;
+use App\DTOs\ResultadoAnaliseDespesaDTO;
+use App\Enums\CodigoMotivoReprovacao;
 use App\Models\Despesa;
+use UnexpectedValueException;
 
 class DespesaRepository
 {
@@ -69,6 +72,38 @@ class DespesaRepository
             $despesa = new Despesa($atributos);
             $despesa->solicitacao_reembolso_id = $solicitacaoId;
             $despesa->save();
+        }
+    }
+
+    /** @param list<ResultadoAnaliseDespesaDTO> $resultados */
+    public function publicarResultados(int $solicitacaoId, array $resultados): void
+    {
+        $despesas = Despesa::query()
+            ->where('solicitacao_reembolso_id', $solicitacaoId)
+            ->get()
+            ->keyBy('id');
+
+        if ($despesas->count() !== count($resultados)) {
+            throw new UnexpectedValueException('A quantidade de resultados não corresponde às despesas da solicitação.');
+        }
+
+        foreach ($resultados as $resultado) {
+            $despesa = $despesas->pull($resultado->despesaId);
+
+            if ($despesa === null) {
+                throw new UnexpectedValueException('O resultado não corresponde a uma despesa da solicitação.');
+            }
+
+            $despesa->resultado = $resultado->resultado;
+            $despesa->save();
+
+            $despesa->motivosReprovacao()->delete();
+            $despesa->motivosReprovacao()->createMany(
+                array_map(fn (CodigoMotivoReprovacao $motivo): array => [
+                    'codigo' => $motivo->value,
+                    'mensagem' => $motivo->mensagem(),
+                ], $resultado->motivos),
+            );
         }
     }
 }

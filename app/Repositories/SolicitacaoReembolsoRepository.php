@@ -2,10 +2,12 @@
 
 namespace App\Repositories;
 
+use App\DTOs\ResultadoConsolidadoDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
 use App\Models\SolicitacaoReembolso;
+use Carbon\CarbonInterface;
 
 class SolicitacaoReembolsoRepository
 {
@@ -99,6 +101,41 @@ class SolicitacaoReembolsoRepository
         $solicitacao->quantidade_aprovada = null;
         $solicitacao->quantidade_reprovada = null;
         $solicitacao->concluida_em = null;
+
+        $solicitacao->save();
+    }
+
+    public function buscarParaProcessamento(int $solicitacaoId, int $ciclo): ?SolicitacaoReembolso
+    {
+        return SolicitacaoReembolso::query()
+            ->whereKey($solicitacaoId)
+            ->where('ciclo_processamento', $ciclo)
+            ->whereIn('situacao', [
+                SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO->value,
+                SituacaoSolicitacao::PROCESSANDO->value,
+            ])
+            ->lockForUpdate()
+            ->first();
+    }
+
+    public function atualizarSituacao(SolicitacaoReembolso $solicitacao, SituacaoSolicitacao $situacao): void
+    {
+        $solicitacao->situacao = $situacao;
+        $solicitacao->save();
+    }
+
+    public function registrarConclusao(
+        SolicitacaoReembolso $solicitacao,
+        ResultadoConsolidadoDTO $resultado,
+        CarbonInterface $concluidaEm,
+    ): void {
+        $solicitacao->total_solicitado_centavos = $resultado->totalSolicitadoCentavos;
+        $solicitacao->total_aprovado_centavos = $resultado->totalAprovadoCentavos;
+        $solicitacao->total_reprovado_centavos = $resultado->totalReprovadoCentavos;
+        $solicitacao->quantidade_aprovada = $resultado->quantidadeAprovada;
+        $solicitacao->quantidade_reprovada = $resultado->quantidadeReprovada;
+        $solicitacao->concluida_em = $concluidaEm;
+        $solicitacao->situacao = SituacaoSolicitacao::PROCESSADA;
 
         $solicitacao->save();
     }

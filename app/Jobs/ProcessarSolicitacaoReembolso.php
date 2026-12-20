@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\DTOs\ProcessarSolicitacaoDTO;
+use App\Services\ProcessamentoReembolsoService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -18,12 +20,11 @@ class ProcessarSolicitacaoReembolso implements ShouldQueue
         $this->beforeCommit();
     }
 
-    /**
-     * Até a implementação da análise, devolve o Job à fila sem concluí-lo.
-     * O worker deve permanecer parado durante este incremento.
-     */
-    public function handle(): void
+    public function handle(ProcessamentoReembolsoService $processamentoService): void
     {
-        $this->release(60);
+        $processamentoService->processar(new ProcessarSolicitacaoDTO(
+            solicitacaoId: $this->solicitacaoId,
+            cicloProcessamento: $this->cicloProcessamento,
+        ));
     }
 }
