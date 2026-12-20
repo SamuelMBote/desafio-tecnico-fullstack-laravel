@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CategoriaDespesaController;
 use App\Http\Controllers\SolicitacaoReembolsoController;
 use Illuminate\Support\Facades\Route;
 
@@ -10,9 +11,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('solicitacoes/nova', [SolicitacaoReembolsoController::class, 'nova'])->name('solicitacoes.nova');
     Route::post('solicitacoes/{protocolo}/identificacao', [SolicitacaoReembolsoController::class, 'salvarIdentificacao'])
         ->whereUlid('protocolo')->name('solicitacoes.salvar-identificacao');
-    Route::get('solicitacoes/{solicitacao:protocolo}/identificacao', [SolicitacaoReembolsoController::class, 'identificacao'])->name('solicitacoes.identificacao');
-    Route::get('solicitacoes/{solicitacao:protocolo}/continuar', [SolicitacaoReembolsoController::class, 'continuar'])->name('solicitacoes.continuar');
-    Route::get('solicitacoes/{solicitacao:protocolo}/despesas', [SolicitacaoReembolsoController::class, 'despesas'])->name('solicitacoes.despesas');
+    Route::get('solicitacoes/{solicitacao}/identificacao', [SolicitacaoReembolsoController::class, 'identificacao'])->whereUlid('solicitacao')->name('solicitacoes.identificacao');
+    Route::get('solicitacoes/{solicitacao}/continuar', [SolicitacaoReembolsoController::class, 'continuar'])->whereUlid('solicitacao')->name('solicitacoes.continuar');
+    Route::get('solicitacoes/{solicitacao}/despesas', [SolicitacaoReembolsoController::class, 'despesas'])->whereUlid('solicitacao')->name('solicitacoes.despesas');
+
+    Route::post('solicitacoes/{protocolo}/despesas', [SolicitacaoReembolsoController::class, 'salvarDespesas'])
+        ->whereUlid('protocolo')->name('solicitacoes.salvar-despesas');
+    Route::get('solicitacoes/{solicitacao}/revisao', [SolicitacaoReembolsoController::class, 'revisao'])->whereUlid('solicitacao')->name('solicitacoes.revisao');
+
+    Route::post('categorias-despesa', [CategoriaDespesaController::class, 'cadastrar'])->name('categorias.cadastrar');
+    Route::patch('categorias-despesa/{categoria}', [CategoriaDespesaController::class, 'atualizar'])->whereNumber('categoria')->name('categorias.atualizar');
+    Route::delete('categorias-despesa/{categoria}', [CategoriaDespesaController::class, 'excluir'])->whereNumber('categoria')->name('categorias.excluir');
 });
 
 require __DIR__.'/settings.php';
