@@ -2,17 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\DTOs\ConsultarRascunhoDTO;
+use App\DTOs\DespesaDTO;
+use App\DTOs\SalvarDespesasDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
+use App\Enums\AcaoDespesas;
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
+use App\Http\Requests\SalvarDespesasRequest;
 use App\Http\Requests\SalvarIdentificacaoRequest;
-use App\Models\CategoriaDespesa;
-use App\Models\SolicitacaoReembolso;
 use App\Services\CategoriaDespesaService;
+use App\Services\DespesaService;
 use App\Services\SolicitacaoReembolsoService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,23 +24,18 @@ class SolicitacaoReembolsoController extends Controller
     public function __construct(
         private readonly SolicitacaoReembolsoService $solicitacaoService,
         private readonly CategoriaDespesaService $categoriaService,
+        private readonly DespesaService $despesaService,
     ) {}
 
     public function listar(Request $request): Response
     {
         return Inertia::render('dashboard', [
-            'solicitacoes' => $this->solicitacaoService->listar($request->user()->id)
-                ->map(fn (SolicitacaoReembolso $solicitacao): array => [
-                    'id' => $solicitacao->id,
-                    'protocolo' => $solicitacao->protocolo,
-                    'created_at' => $solicitacao->created_at->toISOString(),
-                    'total_solicitado_centavos' => $solicitacao->total_solicitado_centavos,
-                    'situacao' => $solicitacao->situacao->value,
-                    'concluida_em' => $solicitacao->concluida_em?->toISOString(),
-                    'url' => $solicitacao->situacao === SituacaoSolicitacao::RASCUNHO
-                        ? route('solicitacoes.continuar', $solicitacao->protocolo)
-                        : null,
-                ]),
+            'solicitacoes' => array_map(fn (array $solicitacao): array => [
+                ...$solicitacao,
+                'url' => $solicitacao['situacao'] === SituacaoSolicitacao::RASCUNHO->value
+                    ? route('solicitacoes.continuar', $solicitacao['protocolo'])
+                    : null,
+            ], $this->solicitacaoService->listar($request->user()->id)),
         ]);
     }
 
@@ -55,16 +53,14 @@ class SolicitacaoReembolsoController extends Controller
         ]);
     }
 
-    public function identificacao(SolicitacaoReembolso $solicitacao): Response
+    public function identificacao(Request $request): Response
     {
-        Gate::authorize('editar', $solicitacao);
+        $rascunho = $this->solicitacaoService->consultarRascunho($this->dadosConsulta($request));
 
         return Inertia::render('solicitacoes/nova', [
-            'protocolo' => $solicitacao->protocolo,
+            'protocolo' => $rascunho['protocolo'],
             'editando' => true,
-            'identificacao' => $solicitacao->only([
-                'nome_solicitante', 'cpf', 'email', 'departamento', 'justificativa',
-            ]),
+            'identificacao' => $rascunho['identificacao'],
         ]);
     }
 
@@ -81,41 +77,91 @@ class SolicitacaoReembolsoController extends Controller
             avancar: $request->validated('acao') === 'avancar',
         );
 
-        $solicitacao = $this->solicitacaoService->salvarIdentificacao($dados);
+        $etapa = $this->solicitacaoService->salvarIdentificacao($dados);
 
-        return $solicitacao->etapa_atual === EtapaSolicitacao::DESPESAS
-            ? to_route('solicitacoes.despesas', $solicitacao->protocolo)
+        return $etapa === EtapaSolicitacao::DESPESAS
+            ? to_route('solicitacoes.despesas', $dados->protocolo)
             : to_route('dashboard');
     }
 
-    public function continuar(SolicitacaoReembolso $solicitacao): RedirectResponse
+    public function continuar(Request $request): RedirectResponse
     {
-        Gate::authorize('editar', $solicitacao);
+        $rascunho = $this->solicitacaoService->consultarRascunho($this->dadosConsulta($request));
 
-        return to_route(
-            $solicitacao->etapa_atual === EtapaSolicitacao::IDENTIFICACAO
-                ? 'solicitacoes.identificacao'
-                : 'solicitacoes.despesas',
-            $solicitacao->protocolo,
-        );
+        return to_route(match ($rascunho['etapa_atual']) {
+            EtapaSolicitacao::IDENTIFICACAO => 'solicitacoes.identificacao',
+            EtapaSolicitacao::DESPESAS => 'solicitacoes.despesas',
+            EtapaSolicitacao::REVISAO => 'solicitacoes.revisao',
+        }, $rascunho['protocolo']);
     }
 
-    public function despesas(SolicitacaoReembolso $solicitacao): Response|RedirectResponse
+    public function despesas(Request $request): Response|RedirectResponse
     {
-        Gate::authorize('editar', $solicitacao);
+        $rascunho = $this->despesaService->consultar($this->dadosConsulta($request));
 
-        if ($solicitacao->etapa_atual === EtapaSolicitacao::IDENTIFICACAO) {
-            return to_route('solicitacoes.identificacao', $solicitacao->protocolo);
+        if ($rascunho['etapa_atual'] === EtapaSolicitacao::IDENTIFICACAO) {
+            return to_route('solicitacoes.identificacao', $rascunho['protocolo']);
         }
 
         return Inertia::render('solicitacoes/despesas', [
-            'protocolo' => $solicitacao->protocolo,
-            'categorias' => $this->categoriaService->listar()
-                ->map(fn (CategoriaDespesa $categoria): array => [
-                    'id' => $categoria->id,
-                    'nome' => $categoria->nome,
-                    'em_uso' => (bool) $categoria->despesas_exists,
-                ]),
+            'protocolo' => $rascunho['protocolo'],
+            'categorias' => $this->categoriaService->listar(),
+            'despesas' => $rascunho['despesas'],
         ]);
+    }
+
+    public function salvarDespesas(SalvarDespesasRequest $request, string $protocolo): RedirectResponse
+    {
+        $despesas = array_map(fn (array $despesa): DespesaDTO => new DespesaDTO(
+            id: isset($despesa['id']) ? (int) $despesa['id'] : null,
+            categoriaId: isset($despesa['categoria_id']) ? (int) $despesa['categoria_id'] : null,
+            descricao: $despesa['descricao'] ?? null,
+            dataDespesa: $despesa['data_despesa'] ?? null,
+            valorCentavos: isset($despesa['valor_centavos']) ? (int) $despesa['valor_centavos'] : null,
+            numeroComprovante: $despesa['numero_comprovante'] ?? null,
+            observacoes: $despesa['observacoes'] ?? null,
+        ), $request->validated('despesas'));
+
+        $dados = new SalvarDespesasDTO(
+            usuarioId: $request->user()->id,
+            protocolo: strtolower($protocolo),
+            acao: AcaoDespesas::from($request->validated('acao')),
+            despesas: $despesas,
+        );
+
+        $this->despesaService->salvar($dados);
+
+        return match ($dados->acao) {
+            AcaoDespesas::AVANCAR => to_route('solicitacoes.revisao', $dados->protocolo),
+            AcaoDespesas::VOLTAR => to_route('solicitacoes.identificacao', $dados->protocolo),
+            AcaoDespesas::SALVAR => to_route('dashboard'),
+        };
+    }
+
+    public function revisao(Request $request): Response|RedirectResponse
+    {
+        $rascunho = $this->solicitacaoService->consultarRascunho($this->dadosConsulta($request));
+
+        if ($rascunho['etapa_atual'] !== EtapaSolicitacao::REVISAO) {
+            return to_route(
+                $rascunho['etapa_atual'] === EtapaSolicitacao::IDENTIFICACAO
+                    ? 'solicitacoes.identificacao'
+                    : 'solicitacoes.despesas',
+                $rascunho['protocolo'],
+            );
+        }
+
+        return Inertia::render('solicitacoes/revisao', [
+            'protocolo' => $rascunho['protocolo'],
+            'totalCentavos' => $rascunho['total_solicitado_centavos'],
+        ]);
+    }
+
+    private function dadosConsulta(Request $request): ConsultarRascunhoDTO
+    {
+        return new ConsultarRascunhoDTO(
+            usuarioId: $request->user()->id,
+            protocolo: strtolower($request->route('solicitacao')),
+        );
     }
 }

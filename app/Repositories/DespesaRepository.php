@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Repositories;
+
+use App\DTOs\DespesaDTO;
+use App\Models\Despesa;
+
+class DespesaRepository
+{
+    /** @return list<array{id: int, categoria_id: int|null, descricao: string|null, data_despesa: string|null, valor_centavos: int|null, numero_comprovante: string|null, observacoes: string|null}> */
+    public function listarDaSolicitacao(int $solicitacaoId): array
+    {
+        return Despesa::query()
+            ->where('solicitacao_reembolso_id', $solicitacaoId)
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Despesa $despesa): array => [
+                'id' => $despesa->id,
+                'categoria_id' => $despesa->categoria_id,
+                'descricao' => $despesa->descricao,
+                'data_despesa' => $despesa->data_despesa?->toDateString(),
+                'valor_centavos' => $despesa->valor_centavos,
+                'numero_comprovante' => $despesa->numero_comprovante,
+                'observacoes' => $despesa->observacoes,
+            ])->all();
+    }
+
+    /** @return list<int> */
+    public function listarIdsDaSolicitacao(int $solicitacaoId): array
+    {
+        return Despesa::query()
+            ->where('solicitacao_reembolso_id', $solicitacaoId)
+            ->pluck('id')
+            ->all();
+    }
+
+    /** @param list<DespesaDTO> $despesas */
+    public function sincronizar(int $solicitacaoId, array $despesas): void
+    {
+        $consulta = Despesa::query()->where('solicitacao_reembolso_id', $solicitacaoId);
+        $idsMantidos = [];
+
+        foreach ($despesas as $dados) {
+            if ($dados->id !== null) {
+                $idsMantidos[] = $dados->id;
+            }
+        }
+
+        (clone $consulta)->whereNotIn('id', $idsMantidos)->delete();
+
+        foreach ($despesas as $dados) {
+            $atributos = [
+                'categoria_id' => $dados->categoriaId,
+                'descricao' => $dados->descricao,
+                'data_despesa' => $dados->dataDespesa,
+                'valor_centavos' => $dados->valorCentavos,
+                'numero_comprovante' => $dados->numeroComprovante,
+                'observacoes' => $dados->observacoes,
+            ];
+
+            if ($dados->id !== null) {
+                (clone $consulta)->whereKey($dados->id)->update($atributos);
+
+                continue;
+            }
+
+            $despesa = new Despesa($atributos);
+            $despesa->solicitacao_reembolso_id = $solicitacaoId;
+            $despesa->save();
+        }
+    }
+}
