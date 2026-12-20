@@ -11,12 +11,24 @@ class SolicitacaoReembolsoPolicy
 {
     public function editar(User $usuario, SolicitacaoReembolso $solicitacao): Response
     {
-        if ($solicitacao->usuario_id !== $usuario->id) {
+        if (! $this->pertenceAoUsuario($usuario, $solicitacao)) {
             return Response::denyAsNotFound();
         }
 
         return $solicitacao->situacao === SituacaoSolicitacao::RASCUNHO
             ? Response::allow()
             : Response::deny('Somente rascunhos podem ser editados.');
+    }
+
+    public function confirmar(User $usuario, SolicitacaoReembolso $solicitacao): Response
+    {
+        return $this->pertenceAoUsuario($usuario, $solicitacao)
+            ? Response::allow()
+            : Response::denyAsNotFound();
+    }
+
+    private function pertenceAoUsuario(User $usuario, SolicitacaoReembolso $solicitacao): bool
+    {
+        return $solicitacao->usuario_id === $usuario->id;
     }
 }
