@@ -3,14 +3,16 @@
 namespace App\Services;
 
 use App\DTOs\AtualizarAparenciaDTO;
-use App\Models\User;
+use App\Repositories\UsuarioRepository;
 
 class AparenciaService
 {
+    public function __construct(
+        private readonly UsuarioRepository $usuarioRepository,
+    ) {}
+
     public function atualizar(AtualizarAparenciaDTO $dados): void
     {
-        $usuario = User::findOrFail($dados->usuarioId);
-        $usuario->aparencia = $dados->aparencia;
-        $usuario->save();
+        $this->usuarioRepository->atualizarAparencia($dados->usuarioId, $dados->aparencia);
     }
 }

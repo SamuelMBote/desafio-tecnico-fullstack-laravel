@@ -38,7 +38,7 @@ export default function Password() {
                     />
 
                     <Form
-                        {...PasswordController.update.form()}
+                        {...PasswordController.atualizar.form()}
                         options={{
                             preserveScroll: true,
                         }}
