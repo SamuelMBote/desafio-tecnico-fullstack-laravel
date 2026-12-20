@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MotivoReprovacao extends Model
 {
@@ -18,5 +19,10 @@ class MotivoReprovacao extends Model
         return [
             'despesa_id' => 'integer',
         ];
+    }
+
+    public function despesa(): BelongsTo
+    {
+        return $this->belongsTo(Despesa::class, 'despesa_id');
     }
 }

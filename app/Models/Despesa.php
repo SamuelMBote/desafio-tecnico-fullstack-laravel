@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\ResultadoDespesa;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Despesa extends Model
 {
@@ -27,5 +29,20 @@ class Despesa extends Model
             'valor_centavos' => 'integer',
             'resultado' => ResultadoDespesa::class,
         ];
+    }
+
+    public function solicitacaoReembolso(): BelongsTo
+    {
+        return $this->belongsTo(SolicitacaoReembolso::class, 'solicitacao_reembolso_id');
+    }
+
+    public function categoria(): BelongsTo
+    {
+        return $this->belongsTo(CategoriaDespesa::class, 'categoria_id');
+    }
+
+    public function motivosReprovacao(): HasMany
+    {
+        return $this->hasMany(MotivoReprovacao::class, 'despesa_id');
     }
 }

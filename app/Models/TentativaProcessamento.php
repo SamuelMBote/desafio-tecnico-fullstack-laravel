@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\SituacaoTentativa;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TentativaProcessamento extends Model
 {
@@ -34,5 +35,10 @@ class TentativaProcessamento extends Model
             'iniciada_em' => 'datetime',
             'finalizada_em' => 'datetime',
         ];
+    }
+
+    public function solicitacaoReembolso(): BelongsTo
+    {
+        return $this->belongsTo(SolicitacaoReembolso::class, 'solicitacao_reembolso_id');
     }
 }

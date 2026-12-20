@@ -6,6 +6,8 @@ use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SolicitacaoReembolso extends Model
 {
@@ -48,5 +50,20 @@ class SolicitacaoReembolso extends Model
             'enviada_em' => 'datetime',
             'concluida_em' => 'datetime',
         ];
+    }
+
+    public function usuario(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'usuario_id');
+    }
+
+    public function despesas(): HasMany
+    {
+        return $this->hasMany(Despesa::class, 'solicitacao_reembolso_id');
+    }
+
+    public function tentativasProcessamento(): HasMany
+    {
+        return $this->hasMany(TentativaProcessamento::class, 'solicitacao_reembolso_id');
     }
 }
