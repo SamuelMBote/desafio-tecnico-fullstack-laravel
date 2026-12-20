@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\AcaoIdentificacao;
 use App\Rules\CpfValido;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class SalvarIdentificacaoRequest extends FormRequest
 {
@@ -18,10 +20,13 @@ class SalvarIdentificacaoRequest extends FormRequest
 
     public function rules(): array
     {
-        $obrigatoriedade = $this->input('acao') === 'avancar' ? 'required' : 'nullable';
+        $obrigatoriedade = in_array($this->input('acao'), [
+            AcaoIdentificacao::AVANCAR->value,
+            AcaoIdentificacao::REVISAR->value,
+        ], true) ? 'required' : 'nullable';
 
         return [
-            'acao' => ['required', 'in:avancar,salvar'],
+            'acao' => ['required', Rule::enum(AcaoIdentificacao::class)],
             'nome_solicitante' => [$obrigatoriedade, 'string', 'max:255'],
             'cpf' => [$obrigatoriedade, 'bail', new CpfValido],
             'email' => [$obrigatoriedade, 'string', 'email', 'max:255'],
@@ -43,6 +48,6 @@ class SalvarIdentificacaoRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['acao.in' => 'Selecione uma ação válida.'];
+        return ['acao.enum' => 'Selecione uma ação válida.'];
     }
 }

@@ -26,6 +26,7 @@ import type { BreadcrumbItem } from '@/types';
 type Props = {
     protocolo: string;
     editando?: boolean;
+    revisaoDisponivel?: boolean;
     identificacao: {
         nome_solicitante: string | null;
         cpf: string | null;
@@ -35,7 +36,7 @@ type Props = {
     };
 };
 
-type AcaoIdentificacao = 'avancar' | 'salvar';
+type AcaoIdentificacao = 'avancar' | 'salvar' | 'revisar';
 
 function formatarCpf(valor: string): string {
     return valor
@@ -50,6 +51,7 @@ export default function NovaSolicitacao({
     protocolo,
     identificacao,
     editando = false,
+    revisaoDisponivel = false,
 }: Props) {
     const [protocoloEdicao] = useState(protocolo);
     const form = useForm({
@@ -61,6 +63,15 @@ export default function NovaSolicitacao({
         acao: 'avancar' as AcaoIdentificacao,
     });
     const { data, errors, processing, setData } = form;
+    const podeAvancar =
+        !processing &&
+        data.cpf.length === 11 &&
+        [
+            data.nome_solicitante,
+            data.email,
+            data.departamento,
+            data.justificativa,
+        ].every((valor) => valor.trim() !== '');
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Minhas solicitações', href: dashboard() },
         {
@@ -127,7 +138,16 @@ export default function NovaSolicitacao({
                     </p>
                 </header>
 
-                <IndicadorEtapasSolicitacao etapaAtual={1} />
+                <IndicadorEtapasSolicitacao
+                    etapaAtual={1}
+                    acoes={{
+                        2: podeAvancar ? () => salvar('avancar') : undefined,
+                        3:
+                            podeAvancar && revisaoDisponivel
+                                ? () => salvar('revisar')
+                                : undefined,
+                    }}
+                />
 
                 <form
                     noValidate

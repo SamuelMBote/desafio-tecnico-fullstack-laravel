@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Save } from 'lucide-react';
 import IndicadorEtapasSolicitacao from '@/components/indicador-etapas-solicitacao';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import {
 import AppLayout from '@/layouts/app-layout';
 import { formatarValorEmReais } from '@/lib/valores-monetarios';
 import { dashboard } from '@/routes';
-import { despesas, revisao } from '@/routes/solicitacoes';
+import { despesas, identificacao, revisao } from '@/routes/solicitacoes';
 import type { BreadcrumbItem } from '@/types';
 
 export default function Revisao({
@@ -41,7 +41,13 @@ export default function Revisao({
                     </p>
                 </header>
 
-                <IndicadorEtapasSolicitacao etapaAtual={3} />
+                <IndicadorEtapasSolicitacao
+                    etapaAtual={3}
+                    acoes={{
+                        1: () => router.get(identificacao.url(protocolo)),
+                        2: () => router.get(despesas.url(protocolo)),
+                    }}
+                />
                 <Card>
                     <CardHeader>
                         <CardTitle>

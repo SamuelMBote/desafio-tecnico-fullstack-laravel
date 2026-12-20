@@ -7,6 +7,7 @@ use App\DTOs\DespesaDTO;
 use App\DTOs\SalvarDespesasDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\AcaoDespesas;
+use App\Enums\AcaoIdentificacao;
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
 use App\Http\Requests\SalvarDespesasRequest;
@@ -43,6 +44,7 @@ class SolicitacaoReembolsoController extends Controller
     {
         return Inertia::render('solicitacoes/nova', [
             'protocolo' => $this->solicitacaoService->gerarProtocolo(),
+            'revisaoDisponivel' => false,
             'identificacao' => [
                 'nome_solicitante' => $request->user()->name,
                 'cpf' => null,
@@ -55,11 +57,12 @@ class SolicitacaoReembolsoController extends Controller
 
     public function identificacao(Request $request): Response
     {
-        $rascunho = $this->solicitacaoService->consultarRascunho($this->dadosConsulta($request));
+        $rascunho = $this->solicitacaoService->consultarIdentificacao($this->dadosConsulta($request));
 
         return Inertia::render('solicitacoes/nova', [
             'protocolo' => $rascunho['protocolo'],
             'editando' => true,
+            'revisaoDisponivel' => $rascunho['revisao_disponivel'],
             'identificacao' => $rascunho['identificacao'],
         ]);
     }
@@ -74,14 +77,16 @@ class SolicitacaoReembolsoController extends Controller
             email: $request->validated('email'),
             departamento: $request->validated('departamento'),
             justificativa: $request->validated('justificativa'),
-            avancar: $request->validated('acao') === 'avancar',
+            acao: AcaoIdentificacao::from($request->validated('acao')),
         );
 
         $etapa = $this->solicitacaoService->salvarIdentificacao($dados);
 
-        return $etapa === EtapaSolicitacao::DESPESAS
-            ? to_route('solicitacoes.despesas', $dados->protocolo)
-            : to_route('dashboard');
+        return match ($etapa) {
+            EtapaSolicitacao::DESPESAS => to_route('solicitacoes.despesas', $dados->protocolo),
+            EtapaSolicitacao::REVISAO => to_route('solicitacoes.revisao', $dados->protocolo),
+            EtapaSolicitacao::IDENTIFICACAO => to_route('dashboard'),
+        };
     }
 
     public function continuar(Request $request): RedirectResponse

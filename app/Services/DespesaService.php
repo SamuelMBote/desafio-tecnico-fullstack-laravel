@@ -15,8 +15,6 @@ use Illuminate\Validation\ValidationException;
 
 class DespesaService
 {
-    private const LIMITE_VALOR_CENTAVOS = 999_999_999_999;
-
     public function __construct(
         private readonly DespesaRepository $despesaRepository,
         private readonly SolicitacaoReembolsoRepository $solicitacaoRepository,
@@ -97,7 +95,7 @@ class DespesaService
 
             $valor = $despesa->valorCentavos ?? 0;
 
-            if ($valor > self::LIMITE_VALOR_CENTAVOS - $total) {
+            if ($valor > SolicitacaoReembolsoService::LIMITE_TOTAL_CENTAVOS - $total) {
                 $erros['despesas'] = 'O valor total solicitado excede R$ 9.999.999.999,99.';
             } else {
                 $total += $valor;

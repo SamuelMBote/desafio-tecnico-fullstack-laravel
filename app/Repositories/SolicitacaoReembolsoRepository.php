@@ -56,6 +56,7 @@ class SolicitacaoReembolsoRepository
         SolicitacaoReembolso $solicitacao,
         SalvarIdentificacaoDTO $dados,
         EtapaSolicitacao $etapa,
+        ?int $totalCentavos = null,
     ): void {
         $solicitacao->nome_solicitante = $dados->nomeSolicitante;
         $solicitacao->cpf = $dados->cpf;
@@ -63,6 +64,10 @@ class SolicitacaoReembolsoRepository
         $solicitacao->departamento = $dados->departamento;
         $solicitacao->justificativa = $dados->justificativa;
         $solicitacao->etapa_atual = $etapa;
+
+        if ($totalCentavos !== null) {
+            $solicitacao->total_solicitado_centavos = $totalCentavos;
+        }
 
         $solicitacao->save();
     }

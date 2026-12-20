@@ -2,6 +2,8 @@
 
 namespace App\DTOs;
 
+use App\Enums\AcaoIdentificacao;
+
 final readonly class SalvarIdentificacaoDTO
 {
     public function __construct(
@@ -12,6 +14,6 @@ final readonly class SalvarIdentificacaoDTO
         public ?string $email,
         public ?string $departamento,
         public ?string $justificativa,
-        public bool $avancar,
+        public AcaoIdentificacao $acao,
     ) {}
 }

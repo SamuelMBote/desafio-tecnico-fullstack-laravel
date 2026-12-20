@@ -80,6 +80,21 @@ export default function Despesas({
         0,
     );
 
+    const podeAvancar =
+        !processando &&
+        itens.length > 0 &&
+        totalCentavos <= limiteValorCentavos &&
+        itens.every(
+            (item) =>
+                categorias.some(
+                    (categoria) => categoria.id === item.categoria_id,
+                ) &&
+                item.descricao.trim() !== '' &&
+                item.data_despesa !== '' &&
+                converterValorParaCentavos(item.valor) !== null &&
+                item.numero_comprovante.trim() !== '',
+        );
+
     function adicionarDespesa() {
         const chave = proximaChave.current++;
         setItens((atuais) => [...atuais, criarDespesa(chave)]);
@@ -200,7 +215,13 @@ export default function Despesas({
                     </p>
                 </header>
 
-                <IndicadorEtapasSolicitacao etapaAtual={2} />
+                <IndicadorEtapasSolicitacao
+                    etapaAtual={2}
+                    acoes={{
+                        1: processando ? undefined : () => salvar('voltar'),
+                        3: podeAvancar ? () => salvar('avancar') : undefined,
+                    }}
+                />
 
                 <form
                     noValidate
