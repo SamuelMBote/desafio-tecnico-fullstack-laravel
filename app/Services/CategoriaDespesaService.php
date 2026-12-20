@@ -6,7 +6,6 @@ use App\DTOs\ExcluirCategoriaDespesaDTO;
 use App\DTOs\SalvarCategoriaDespesaDTO;
 use App\Models\CategoriaDespesa;
 use App\Repositories\CategoriaDespesaRepository;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -18,8 +17,8 @@ class CategoriaDespesaService
         private readonly CategoriaDespesaRepository $categoriaRepository,
     ) {}
 
-    /** @return Collection<int, CategoriaDespesa> */
-    public function listar(): Collection
+    /** @return list<array{id: int, nome: string, em_uso: bool}> */
+    public function listar(): array
     {
         return $this->categoriaRepository->listar();
     }
@@ -38,8 +37,7 @@ class CategoriaDespesaService
 
                 $this->autorizarAlteracao('editar', $categoria);
 
-                $categoria->nome = $dados->nome;
-                $this->categoriaRepository->salvar($categoria);
+                $this->categoriaRepository->atualizarNome($categoria, $dados->nome);
             });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages([

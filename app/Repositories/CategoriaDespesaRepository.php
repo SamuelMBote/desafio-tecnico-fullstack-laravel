@@ -3,18 +3,40 @@
 namespace App\Repositories;
 
 use App\Models\CategoriaDespesa;
-use Illuminate\Database\Eloquent\Collection;
 
 class CategoriaDespesaRepository
 {
-    /** @return Collection<int, CategoriaDespesa> */
-    public function listar(): Collection
+    /** @return list<array{id: int, nome: string, em_uso: bool}> */
+    public function listar(): array
     {
         return CategoriaDespesa::query()
             ->select(['id', 'nome'])
             ->withExists('despesas')
             ->orderBy('nome')
-            ->get();
+            ->get()
+            ->map(fn (CategoriaDespesa $categoria): array => [
+                'id' => $categoria->id,
+                'nome' => $categoria->nome,
+                'em_uso' => (bool) $categoria->despesas_exists,
+            ])->all();
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    public function buscarIdsParaReferencia(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return CategoriaDespesa::query()
+            ->whereIn('id', $ids)
+            ->orderBy('id')
+            ->sharedLock()
+            ->pluck('id')
+            ->all();
     }
 
     public function buscarParaEdicao(int $categoriaId): CategoriaDespesa
@@ -34,8 +56,9 @@ class CategoriaDespesaRepository
         return CategoriaDespesa::create(['nome' => $nome]);
     }
 
-    public function salvar(CategoriaDespesa $categoria): void
+    public function atualizarNome(CategoriaDespesa $categoria, string $nome): void
     {
+        $categoria->nome = $nome;
         $categoria->save();
     }
 
