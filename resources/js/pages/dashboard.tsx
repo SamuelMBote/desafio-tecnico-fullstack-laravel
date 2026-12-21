@@ -4,19 +4,16 @@ import {
     ChevronLeft,
     ChevronRight,
     CircleAlert,
-    Eye,
     Filter,
-    PencilLine,
     Plus,
     ReceiptText,
     X,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
-import BotaoReprocessarSolicitacao from '@/components/botao-reprocessar-solicitacao';
 import SeletorData from '@/components/seletor-data';
+import SolicitacaoLinha from '@/components/solicitacao-linha';
 import { Alert, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
@@ -27,6 +24,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
+import { formatadorDataCivil } from '@/lib/formato-data';
+import { situacoes } from '@/lib/situacoes';
 import { dashboard } from '@/routes';
 import { nova } from '@/routes/solicitacoes';
 import type {
@@ -39,29 +38,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Minhas solicitações', href: dashboard() },
 ];
 
-const situacoes = {
-    rascunho: {
-        rotulo: 'Rascunho',
-        classe: 'border-border bg-muted text-muted-foreground',
-    },
-    aguardando_processamento: {
-        rotulo: 'Aguardando processamento',
-        classe: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300',
-    },
-    processando: {
-        rotulo: 'Processando',
-        classe: 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900 dark:bg-sky-950/60 dark:text-sky-300',
-    },
-    processada: {
-        rotulo: 'Processada',
-        classe: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300',
-    },
-    falha: {
-        rotulo: 'Falha',
-        classe: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300',
-    },
-} satisfies Record<SituacaoSolicitacao, { rotulo: string; classe: string }>;
-
 type Filtros = {
     situacao: SituacaoSolicitacao | 'todas';
     inicio: string;
@@ -70,79 +46,6 @@ type Filtros = {
 
 const filtrosIniciais: Filtros = { situacao: 'todas', inicio: '', fim: '' };
 const registrosPorPagina = 15;
-const fusoHorario = 'America/Sao_Paulo';
-
-const formatadorData = new Intl.DateTimeFormat('pt-BR', {
-    dateStyle: 'short',
-    timeZone: fusoHorario,
-});
-const formatadorDataCivil = new Intl.DateTimeFormat('sv-SE', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    timeZone: fusoHorario,
-});
-const formatadorMoeda = new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-});
-
-function SolicitacaoLinha({ solicitacao }: { solicitacao: SolicitacaoResumo }) {
-    const situacao = situacoes[solicitacao.situacao];
-    const rascunho = solicitacao.situacao === 'rascunho';
-    const IconeAcao = rascunho ? PencilLine : Eye;
-    const rotuloAcao = rascunho ? 'Continuar' : 'Ver detalhes';
-
-    return (
-        <tr className="transition-colors hover:bg-muted/40">
-            <td className="px-5 py-4 font-mono text-xs font-medium">
-                {solicitacao.protocolo}
-            </td>
-            <td className="px-4 py-4 whitespace-nowrap text-muted-foreground">
-                {formatadorData.format(new Date(solicitacao.created_at))}
-            </td>
-            <td className="px-4 py-4 text-right font-medium whitespace-nowrap tabular-nums">
-                {formatadorMoeda.format(
-                    solicitacao.total_solicitado_centavos / 100,
-                )}
-            </td>
-            <td className="px-4 py-4">
-                <Badge variant="outline" className={situacao.classe}>
-                    <span
-                        aria-hidden="true"
-                        className="size-1.5 rounded-full bg-current"
-                    />
-                    {situacao.rotulo}
-                </Badge>
-            </td>
-            <td className="px-4 py-4 whitespace-nowrap text-muted-foreground">
-                {solicitacao.concluida_em
-                    ? formatadorData.format(new Date(solicitacao.concluida_em))
-                    : '—'}
-            </td>
-            <td className="px-5 py-4 text-right">
-                {solicitacao.situacao === 'falha' ? (
-                    <BotaoReprocessarSolicitacao
-                        protocolo={solicitacao.protocolo}
-                        cicloProcessamento={solicitacao.ciclo_processamento}
-                    />
-                ) : solicitacao.url ? (
-                    <Button variant="ghost" size="sm" asChild>
-                        <Link href={solicitacao.url}>
-                            <IconeAcao />
-                            {rotuloAcao}
-                        </Link>
-                    </Button>
-                ) : (
-                    <Button variant="ghost" size="sm" disabled>
-                        <IconeAcao />
-                        {rotuloAcao}
-                    </Button>
-                )}
-            </td>
-        </tr>
-    );
-}
 
 type Props = {
     solicitacoes?: SolicitacaoResumo[];
@@ -365,6 +268,9 @@ export default function MinhasSolicitacoes({
                                 <tr>
                                     <th scope="col" className="px-5 py-3">
                                         Protocolo
+                                    </th>
+                                    <th scope="col" className="px-5 py-3">
+                                        Nome Solicitante
                                     </th>
                                     <th scope="col" className="px-4 py-3">
                                         Data de criação

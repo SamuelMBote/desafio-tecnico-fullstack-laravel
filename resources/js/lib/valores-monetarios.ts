@@ -1,6 +1,6 @@
 export const limiteValorCentavos = 999_999_999_999;
 
-const formatadorMoeda = new Intl.NumberFormat('pt-BR', {
+export const formatadorMoeda = new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
 });
@@ -39,3 +39,5 @@ export function formatarValorEmReais(centavos: number): string {
 export function formatarValorDecimal(centavos: number): string {
     return formatadorDecimal.format(centavos / 100);
 }
+
+
