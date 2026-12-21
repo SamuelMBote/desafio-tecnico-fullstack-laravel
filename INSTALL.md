@@ -305,11 +305,10 @@ A [documentação de arquitetura e stack](docs/produto/08-stack-tecnologica.md) 
 
 ## Resultados da validação e limitações conhecidas
 
-A última execução completa local registrada em 21/12/2026 aprovou **275 testes e 2.869 asserções**. Build, ESLint, Prettier, TypeScript e Pint também passaram. Os testes cobrem os nove cenários mínimos do desafio, incluindo falha técnica, concorrência e reprocessamento individual e em lote.
+A última execução completa local registrada em 21/12/2026 aprovou **275 testes e 2.869 asserções**. Build, ESLint, Prettier, TypeScript e Pint também passaram. Os testes cobrem os nove cenários mínimos do desafio, incluindo falha técnica, concorrência e reprocessamento individual e em lote. O mesmo resultado foi confirmado na [execução CI #11](https://github.com/SamuelMBote/desafio-tecnico-fullstack-laravel/actions/runs/50727623055), referente ao commit `c22f601`. A instalação a partir de um clone limpo utilizando volumes Docker separados foi confirmada pelo responsável pelo produto na mesma data.
 
 - A configuração Docker foi projetada para avaliação local com uma instância por máquina e dados fictícios. O Telescope está disponível nesse contexto.
 - As mensagens de recuperação de senha utilizam o mailer `log` por padrão e podem ser consultadas em `docker compose logs app`. A configuração de envio de e-mail externo pode ser ajustada para outro ambiente.
 - As solicitações fictícias em espera e processamento permitem demonstrar essas situações na interface. O envio de uma solicitação real ou o reprocessamento de uma falha demonstra a execução do worker.
 - A seleção em lote abrange as solicitações em Falha da página atual, com limite de quinze itens.
 - A utilização do sistema durante o desenvolvimento e o layout móvel foram conferidos pelo responsável pelo produto. Os cenários manuais detalhados continuam disponíveis no roteiro de homologação para reprodução, incluindo a recuperação offline do polling.
-- A validação da instalação final a partir de um clone limpo e a execução do CI da versão publicada fazem parte do checklist final do desafio.
