@@ -47,6 +47,8 @@ test('mostra o link de detalhes e os resultados persistidos de uma solicitação
 
     $this->get(route('dashboard'))->assertInertia(fn (Assert $pagina) => $pagina
         ->where('solicitacoes.0.url', $url)
+        ->where('solicitacoes.0.total_solicitado_centavos', 80000)
+        ->where('solicitacoes.0.total_aprovado_centavos', 20000)
         ->where('solicitacoes.0.nome_solicitante', 'Maria Oliveira'));
 
     $this->get($url)->assertOk()->assertInertia(fn (Assert $pagina) => $pagina
