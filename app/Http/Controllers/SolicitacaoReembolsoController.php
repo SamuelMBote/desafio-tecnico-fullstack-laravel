@@ -85,11 +85,9 @@ class SolicitacaoReembolsoController extends Controller
             'mensagemConfirmacao' => $request->session()->get('mensagem_confirmacao'),
             'solicitacoes' => array_map(fn (array $solicitacao): array => [
                 ...$solicitacao,
-                'url' => match ($solicitacao['situacao']) {
-                    SituacaoSolicitacao::RASCUNHO->value => route('solicitacoes.continuar', $solicitacao['protocolo']),
-                    SituacaoSolicitacao::PROCESSADA->value => route('solicitacoes.detalhes', $solicitacao['protocolo']),
-                    default => null,
-                },
+                'url' => $solicitacao['situacao'] === SituacaoSolicitacao::RASCUNHO->value
+                    ? route('solicitacoes.continuar', $solicitacao['protocolo'])
+                    : route('solicitacoes.detalhes', $solicitacao['protocolo']),
             ], $paginador->items()),
             'filtros' => [
                 'protocolo' => $dados->protocolo ?? '',
@@ -111,6 +109,7 @@ class SolicitacaoReembolsoController extends Controller
     public function detalhes(Request $request, string $solicitacao): Response
     {
         return Inertia::render('solicitacoes/detalhes', [
+            'mensagemConfirmacao' => $request->session()->get('mensagem_confirmacao'),
             'solicitacao' => $this->solicitacaoService->consultarDetalhes(new ConsultarSolicitacaoDTO(
                 usuarioId: $request->user()->id,
                 protocolo: strtolower($solicitacao),
@@ -261,13 +260,18 @@ class SolicitacaoReembolsoController extends Controller
 
     public function reprocessar(ReprocessarSolicitacaoRequest $request): RedirectResponse
     {
-        $this->solicitacaoService->reprocessar(new ReprocessarSolicitacaoDTO(
+        $dados = new ReprocessarSolicitacaoDTO(
             usuarioId: $request->user()->id,
             protocolo: strtolower($request->validated('protocolo')),
             cicloEsperado: (int) $request->validated('ciclo_processamento'),
-        ));
+        );
+        $this->solicitacaoService->reprocessar($dados);
 
-        return to_route('dashboard')->with(
+        $destino = $request->boolean('retornar_aos_detalhes')
+            ? to_route('solicitacoes.detalhes', $dados->protocolo)
+            : to_route('dashboard');
+
+        return $destino->with(
             'mensagem_confirmacao',
             'Solicitação reenviada com sucesso. Aguarde o processamento.',
         );

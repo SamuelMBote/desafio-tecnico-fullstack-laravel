@@ -33,9 +33,9 @@ class SolicitacaoReembolsoPolicy
             return Response::denyAsNotFound();
         }
 
-        return $solicitacao->situacao === SituacaoSolicitacao::PROCESSADA
+        return $solicitacao->situacao !== SituacaoSolicitacao::RASCUNHO
             ? Response::allow()
-            : Response::deny('Os resultados estão disponíveis após a conclusão do processamento.');
+            : Response::deny('Retome o preenchimento do rascunho pelo formulário da solicitação.');
     }
 
     public function reprocessar(User $usuario, SolicitacaoReembolso $solicitacao): Response

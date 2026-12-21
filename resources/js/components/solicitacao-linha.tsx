@@ -52,24 +52,27 @@ export default function SolicitacaoLinha({
                     : '—'}
             </td>
             <td className="px-5 py-4 text-right">
-                {solicitacao.situacao === 'falha' ? (
-                    <BotaoReprocessarSolicitacao
-                        protocolo={solicitacao.protocolo}
-                        cicloProcessamento={solicitacao.ciclo_processamento}
-                    />
-                ) : solicitacao.url ? (
-                    <Button variant="ghost" size="sm" asChild>
-                        <Link href={solicitacao.url}>
+                <div className="flex items-center justify-end gap-1">
+                    {solicitacao.url ? (
+                        <Button variant="ghost" size="sm" asChild>
+                            <Link href={solicitacao.url}>
+                                <IconeAcao />
+                                {rotuloAcao}
+                            </Link>
+                        </Button>
+                    ) : (
+                        <Button variant="ghost" size="sm" disabled>
                             <IconeAcao />
                             {rotuloAcao}
-                        </Link>
-                    </Button>
-                ) : (
-                    <Button variant="ghost" size="sm" disabled>
-                        <IconeAcao />
-                        {rotuloAcao}
-                    </Button>
-                )}
+                        </Button>
+                    )}
+                    {solicitacao.situacao === 'falha' && (
+                        <BotaoReprocessarSolicitacao
+                            protocolo={solicitacao.protocolo}
+                            cicloProcessamento={solicitacao.ciclo_processamento}
+                        />
+                    )}
+                </div>
             </td>
         </tr>
     );

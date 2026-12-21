@@ -52,10 +52,18 @@ class SolicitacaoReembolsoService
 
         Gate::authorize('visualizar', $solicitacao);
 
+        $despesas = $solicitacao->situacao === SituacaoSolicitacao::PROCESSADA
+            ? $this->despesaRepository->listarResultadosDaSolicitacao($solicitacao->id)
+            : array_map(fn (array $despesa): array => [
+                ...$despesa,
+                'resultado' => null,
+                'motivos_reprovacao' => [],
+            ], $this->despesaRepository->listarDaSolicitacao($solicitacao->id));
+
         return [
             ...$this->solicitacaoRepository->dadosResultado($solicitacao),
             'identificacao' => $this->solicitacaoRepository->dadosIdentificacao($solicitacao),
-            'despesas' => $this->despesaRepository->listarResultadosDaSolicitacao($solicitacao->id),
+            'despesas' => $despesas,
         ];
     }
 

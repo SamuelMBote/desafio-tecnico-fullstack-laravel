@@ -17,14 +17,19 @@ import { reprocessar } from '@/routes/solicitacoes';
 type Props = {
     protocolo: string;
     cicloProcessamento: number;
+    retornarAosDetalhes?: boolean;
 };
 
 export default function BotaoReprocessarSolicitacao({
     protocolo,
     cicloProcessamento,
+    retornarAosDetalhes = false,
 }: Props) {
     const [aberto, setAberto] = useState(false);
-    const formulario = useForm({ ciclo_processamento: cicloProcessamento });
+    const formulario = useForm({
+        ciclo_processamento: cicloProcessamento,
+        retornar_aos_detalhes: retornarAosDetalhes,
+    });
 
     function alterarAbertura(abertura: boolean) {
         if (formulario.processing) return;
@@ -49,7 +54,11 @@ export default function BotaoReprocessarSolicitacao({
     return (
         <Dialog open={aberto} onOpenChange={alterarAbertura}>
             <DialogTrigger asChild>
-                <Button type="button" variant="ghost" size="sm">
+                <Button
+                    type="button"
+                    variant={retornarAosDetalhes ? 'default' : 'ghost'}
+                    size={retornarAosDetalhes ? 'default' : 'sm'}
+                >
                     <RotateCcw />
                     Reprocessar
                 </Button>

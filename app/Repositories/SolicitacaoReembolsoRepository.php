@@ -52,10 +52,14 @@ class SolicitacaoReembolsoRepository
                 'nome_solicitante' => $solicitacao->nome_solicitante,
                 'created_at' => $solicitacao->created_at->toISOString(),
                 'total_solicitado_centavos' => $solicitacao->total_solicitado_centavos,
-                'total_aprovado_centavos' => $solicitacao->total_aprovado_centavos,
+                'total_aprovado_centavos' => $solicitacao->situacao === SituacaoSolicitacao::PROCESSADA
+                    ? $solicitacao->total_aprovado_centavos
+                    : null,
                 'situacao' => $solicitacao->situacao->value,
                 'ciclo_processamento' => $solicitacao->ciclo_processamento,
-                'concluida_em' => $solicitacao->concluida_em?->toISOString(),
+                'concluida_em' => $solicitacao->situacao === SituacaoSolicitacao::PROCESSADA
+                    ? $solicitacao->concluida_em?->toISOString()
+                    : null,
             ]);
     }
 
@@ -95,15 +99,20 @@ class SolicitacaoReembolsoRepository
 
     public function dadosResultado(SolicitacaoReembolso $solicitacao): array
     {
+        $processada = $solicitacao->situacao === SituacaoSolicitacao::PROCESSADA;
+
         return [
             ...$solicitacao->only([
-                'protocolo', 'total_solicitado_centavos', 'total_aprovado_centavos',
-                'total_reprovado_centavos', 'quantidade_aprovada', 'quantidade_reprovada',
+                'protocolo', 'ciclo_processamento', 'total_solicitado_centavos',
             ]),
+            'total_aprovado_centavos' => $processada ? $solicitacao->total_aprovado_centavos : null,
+            'total_reprovado_centavos' => $processada ? $solicitacao->total_reprovado_centavos : null,
+            'quantidade_aprovada' => $processada ? $solicitacao->quantidade_aprovada : null,
+            'quantidade_reprovada' => $processada ? $solicitacao->quantidade_reprovada : null,
             'situacao' => $solicitacao->situacao->value,
             'created_at' => $solicitacao->created_at->toISOString(),
             'enviada_em' => $solicitacao->enviada_em?->toISOString(),
-            'concluida_em' => $solicitacao->concluida_em?->toISOString(),
+            'concluida_em' => $processada ? $solicitacao->concluida_em?->toISOString() : null,
         ];
     }
 

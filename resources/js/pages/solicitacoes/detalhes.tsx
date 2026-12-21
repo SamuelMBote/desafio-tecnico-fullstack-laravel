@@ -1,7 +1,15 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { format, parseISO } from 'date-fns';
-import { ArrowLeft, CheckCircle2, CircleX } from 'lucide-react';
+import {
+    ArrowLeft,
+    CheckCircle2,
+    CircleAlert,
+    CircleX,
+    Clock,
+} from 'lucide-react';
+import BotaoReprocessarSolicitacao from '@/components/botao-reprocessar-solicitacao';
 import CampoInformacao from '@/components/campo-informacao';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,11 +28,19 @@ function valorEmReais(centavos: number | null): string {
 
 export default function DetalhesSolicitacao({
     solicitacao,
+    mensagemConfirmacao,
 }: {
     solicitacao: SolicitacaoDetalhada;
+    mensagemConfirmacao?: string | null;
 }) {
+    const { errors } = usePage().props;
+    const erroReprocessamento =
+        errors.reprocessamento ?? errors.ciclo_processamento;
     const { protocolo, identificacao, despesas } = solicitacao;
     const situacao = situacoes[solicitacao.situacao];
+    const processada = solicitacao.situacao === 'processada';
+    const falha = solicitacao.situacao === 'falha';
+    const aguardando = solicitacao.situacao === 'aguardando_processamento';
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Minhas solicitações', href: dashboard() },
         { title: 'Detalhes', href: detalhes(protocolo) },
@@ -66,9 +82,59 @@ export default function DetalhesSolicitacao({
                     </Button>
                 </header>
 
+                {mensagemConfirmacao && (
+                    <Alert role="status">
+                        <CheckCircle2 />
+                        <AlertTitle>{mensagemConfirmacao}</AlertTitle>
+                    </Alert>
+                )}
+
+                {erroReprocessamento && (
+                    <Alert variant="destructive">
+                        <CircleAlert />
+                        <AlertTitle className="line-clamp-none">
+                            {erroReprocessamento}
+                        </AlertTitle>
+                    </Alert>
+                )}
+
+                {!processada && (
+                    <Alert
+                        variant={falha ? 'destructive' : 'default'}
+                        role={falha ? 'alert' : 'status'}
+                    >
+                        {falha ? <CircleAlert /> : <Clock />}
+                        <AlertTitle>
+                            {falha
+                                ? 'Falha técnica no processamento'
+                                : situacao.rotulo}
+                        </AlertTitle>
+                        <AlertDescription className="gap-3">
+                            <p>
+                                {falha
+                                    ? 'Houve uma falha técnica durante a análise. Você pode iniciar um novo ciclo de processamento, mantendo os dados enviados.'
+                                    : aguardando
+                                      ? 'Sua solicitação está na fila e aguarda o processamento das despesas.'
+                                      : 'As despesas da sua solicitação estão sendo analisadas.'}
+                            </p>
+                            {falha && (
+                                <BotaoReprocessarSolicitacao
+                                    protocolo={protocolo}
+                                    cicloProcessamento={
+                                        solicitacao.ciclo_processamento
+                                    }
+                                    retornarAosDetalhes
+                                />
+                            )}
+                        </AlertDescription>
+                    </Alert>
+                )}
+
                 <section
-                    aria-label="Resultado da análise"
-                    className="grid gap-4 sm:grid-cols-3"
+                    aria-label={
+                        processada ? 'Resultado da análise' : 'Valor solicitado'
+                    }
+                    className={processada ? 'grid gap-4 sm:grid-cols-3' : ''}
                 >
                     <Card className="gap-2">
                         <CardHeader>
@@ -88,48 +154,53 @@ export default function DetalhesSolicitacao({
                             </p>
                         </CardContent>
                     </Card>
-                    <Card className="gap-2">
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />{' '}
-                                Total aprovado
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="text-2xl font-semibold text-emerald-700 tabular-nums dark:text-emerald-300">
-                                {valorEmReais(
-                                    solicitacao.total_aprovado_centavos,
-                                )}
-                            </p>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                {solicitacao.quantidade_aprovada ?? '—'}{' '}
-                                {solicitacao.quantidade_aprovada === 1
-                                    ? 'despesa aprovada'
-                                    : 'despesas aprovadas'}
-                            </p>
-                        </CardContent>
-                    </Card>
-                    <Card className="gap-2">
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <CircleX className="size-4 text-destructive" />{' '}
-                                Total reprovado
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="text-2xl font-semibold text-destructive tabular-nums">
-                                {valorEmReais(
-                                    solicitacao.total_reprovado_centavos,
-                                )}
-                            </p>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                {solicitacao.quantidade_reprovada ?? '—'}{' '}
-                                {solicitacao.quantidade_reprovada === 1
-                                    ? 'despesa reprovada'
-                                    : 'despesas reprovadas'}
-                            </p>
-                        </CardContent>
-                    </Card>
+                    {processada && (
+                        <>
+                            <Card className="gap-2">
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />{' '}
+                                        Total aprovado
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <p className="text-2xl font-semibold text-emerald-700 tabular-nums dark:text-emerald-300">
+                                        {valorEmReais(
+                                            solicitacao.total_aprovado_centavos,
+                                        )}
+                                    </p>
+                                    <p className="mt-1 text-sm text-muted-foreground">
+                                        {solicitacao.quantidade_aprovada ?? '—'}{' '}
+                                        {solicitacao.quantidade_aprovada === 1
+                                            ? 'despesa aprovada'
+                                            : 'despesas aprovadas'}
+                                    </p>
+                                </CardContent>
+                            </Card>
+                            <Card className="gap-2">
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <CircleX className="size-4 text-destructive" />{' '}
+                                        Total reprovado
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <p className="text-2xl font-semibold text-destructive tabular-nums">
+                                        {valorEmReais(
+                                            solicitacao.total_reprovado_centavos,
+                                        )}
+                                    </p>
+                                    <p className="mt-1 text-sm text-muted-foreground">
+                                        {solicitacao.quantidade_reprovada ??
+                                            '—'}{' '}
+                                        {solicitacao.quantidade_reprovada === 1
+                                            ? 'despesa reprovada'
+                                            : 'despesas reprovadas'}
+                                    </p>
+                                </CardContent>
+                            </Card>
+                        </>
+                    )}
                 </section>
 
                 <Card>
@@ -214,7 +285,11 @@ export default function DetalhesSolicitacao({
                 <Card className="gap-0 py-0">
                     <CardHeader className="border-b px-4 py-5 sm:px-6">
                         <CardTitle>
-                            <h2 className="text-lg">Resultado por despesa</h2>
+                            <h2 className="text-lg">
+                                {processada
+                                    ? 'Resultado por despesa'
+                                    : 'Despesas enviadas'}
+                            </h2>
                         </CardTitle>
                     </CardHeader>
                     <ol className="divide-y">
@@ -228,30 +303,33 @@ export default function DetalhesSolicitacao({
                                         <h3 className="font-semibold">
                                             Despesa {indice + 1}
                                         </h3>
-                                        {despesa.resultado === 'aprovada' ? (
-                                            <Badge
-                                                variant="outline"
-                                                className={
-                                                    situacoes.processada.classe
-                                                }
-                                            >
-                                                <CheckCircle2 /> Aprovada
-                                            </Badge>
-                                        ) : despesa.resultado ===
-                                          'reprovada' ? (
-                                            <Badge
-                                                variant="outline"
-                                                className={
-                                                    situacoes.falha.classe
-                                                }
-                                            >
-                                                <CircleX /> Reprovada
-                                            </Badge>
-                                        ) : (
-                                            <Badge variant="outline">
-                                                Sem resultado
-                                            </Badge>
-                                        )}
+                                        {processada &&
+                                            (despesa.resultado ===
+                                            'aprovada' ? (
+                                                <Badge
+                                                    variant="outline"
+                                                    className={
+                                                        situacoes.processada
+                                                            .classe
+                                                    }
+                                                >
+                                                    <CheckCircle2 /> Aprovada
+                                                </Badge>
+                                            ) : despesa.resultado ===
+                                              'reprovada' ? (
+                                                <Badge
+                                                    variant="outline"
+                                                    className={
+                                                        situacoes.falha.classe
+                                                    }
+                                                >
+                                                    <CircleX /> Reprovada
+                                                </Badge>
+                                            ) : (
+                                                <Badge variant="outline">
+                                                    Sem resultado
+                                                </Badge>
+                                            ))}
                                     </div>
                                     <p className="font-semibold tabular-nums">
                                         {valorEmReais(despesa.valor_centavos)}
@@ -292,22 +370,23 @@ export default function DetalhesSolicitacao({
                                         />
                                     )}
                                 </dl>
-                                {despesa.motivos_reprovacao.length > 0 && (
-                                    <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300">
-                                        <h4 className="font-medium">
-                                            Motivos da reprovação
-                                        </h4>
-                                        <ul className="mt-2 list-disc space-y-1 pl-5">
-                                            {despesa.motivos_reprovacao.map(
-                                                (motivo) => (
-                                                    <li key={motivo.codigo}>
-                                                        {motivo.mensagem}
-                                                    </li>
-                                                ),
-                                            )}
-                                        </ul>
-                                    </div>
-                                )}
+                                {processada &&
+                                    despesa.motivos_reprovacao.length > 0 && (
+                                        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300">
+                                            <h4 className="font-medium">
+                                                Motivos da reprovação
+                                            </h4>
+                                            <ul className="mt-2 list-disc space-y-1 pl-5">
+                                                {despesa.motivos_reprovacao.map(
+                                                    (motivo) => (
+                                                        <li key={motivo.codigo}>
+                                                            {motivo.mensagem}
+                                                        </li>
+                                                    ),
+                                                )}
+                                            </ul>
+                                        </div>
+                                    )}
                             </li>
                         ))}
                     </ol>

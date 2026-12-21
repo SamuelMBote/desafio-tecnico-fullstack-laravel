@@ -61,6 +61,7 @@ export type DespesaAnalisada = DespesaPersistida & {
 
 export type SolicitacaoDetalhada = {
     protocolo: string;
+    ciclo_processamento: number;
     situacao: SituacaoSolicitacao;
     created_at: string;
     enviada_em: string | null;
