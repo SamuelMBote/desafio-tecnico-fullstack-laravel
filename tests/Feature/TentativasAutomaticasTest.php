@@ -11,6 +11,7 @@ use App\Models\SolicitacaoReembolso;
 use App\Models\TentativaProcessamento;
 use App\Services\ProcessamentoReembolsoService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\WorkerOptions;
@@ -199,7 +200,8 @@ test('uma reserva expirada após a terceira tentativa interrompida resulta em fa
         'attempts' => 3,
         'reserved_at' => now()->subSeconds(config('queue.connections.database.retry_after') + 1)->timestamp,
     ]);
-    Event::fake([JobFailed::class]);
+    config(['logging.default' => 'null']);
+    Event::fake([JobFailed::class, MessageLogged::class]);
     Exceptions::fake([MaxAttemptsExceededException::class]);
 
     app('queue.worker')->runNextJob('database', $fila, new WorkerOptions(sleep: 0, maxTries: 1));
@@ -214,6 +216,13 @@ test('uma reserva expirada após a terceira tentativa interrompida resulta em fa
         'erro' => MaxAttemptsExceededException::class,
     ]);
     Event::assertDispatched(JobFailed::class, fn (JobFailed $evento): bool => $evento->exception instanceof MaxAttemptsExceededException);
+    Event::assertDispatched(MessageLogged::class, fn (MessageLogged $evento): bool => $evento->level === 'error'
+        && $evento->message === 'Ciclo de processamento encerrado com falha definitiva.'
+        && $evento->context['solicitacao_id'] === $solicitacao->id
+        && $evento->context['tentativa_id'] === $interrompida->id
+        && $evento->context['numero_tentativa'] === 3
+        && $evento->context['erro'] === MaxAttemptsExceededException::class
+    );
     Exceptions::assertReported(MaxAttemptsExceededException::class);
     $this->travelBack();
 });
