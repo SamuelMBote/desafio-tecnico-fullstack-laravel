@@ -27,6 +27,17 @@ class SolicitacaoReembolsoPolicy
             : Response::denyAsNotFound();
     }
 
+    public function visualizar(User $usuario, SolicitacaoReembolso $solicitacao): Response
+    {
+        if (! $this->pertenceAoUsuario($usuario, $solicitacao)) {
+            return Response::denyAsNotFound();
+        }
+
+        return $solicitacao->situacao === SituacaoSolicitacao::PROCESSADA
+            ? Response::allow()
+            : Response::deny('Os resultados estão disponíveis após a conclusão do processamento.');
+    }
+
     public function reprocessar(User $usuario, SolicitacaoReembolso $solicitacao): Response
     {
         return $this->pertenceAoUsuario($usuario, $solicitacao)

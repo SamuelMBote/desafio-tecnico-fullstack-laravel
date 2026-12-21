@@ -7,6 +7,7 @@ use App\DTOs\ResultadoAnaliseDespesaDTO;
 use App\Enums\CodigoMotivoReprovacao;
 use App\Models\Despesa;
 use App\Models\MotivoReprovacao;
+use Illuminate\Database\Eloquent\Builder;
 use UnexpectedValueException;
 
 class DespesaRepository
@@ -14,21 +15,47 @@ class DespesaRepository
     /** @return list<array{id: int, categoria_id: int|null, categoria_nome: string|null, descricao: string|null, data_despesa: string|null, valor_centavos: int|null, numero_comprovante: string|null, observacoes: string|null}> */
     public function listarDaSolicitacao(int $solicitacaoId): array
     {
+        return $this->consultaDaSolicitacao($solicitacaoId)
+            ->get()
+            ->map(fn (Despesa $despesa): array => $this->dadosDespesa($despesa))
+            ->all();
+    }
+
+    public function listarResultadosDaSolicitacao(int $solicitacaoId): array
+    {
+        return $this->consultaDaSolicitacao($solicitacaoId)
+            ->with(['motivosReprovacao' => fn ($consulta) => $consulta->orderBy('id')])
+            ->get()
+            ->map(fn (Despesa $despesa): array => [
+                ...$this->dadosDespesa($despesa),
+                'resultado' => $despesa->resultado?->value,
+                'motivos_reprovacao' => $despesa->motivosReprovacao
+                    ->map(fn (MotivoReprovacao $motivo): array => $motivo->only(['codigo', 'mensagem']))
+                    ->all(),
+            ])->all();
+    }
+
+    private function consultaDaSolicitacao(int $solicitacaoId): Builder
+    {
         return Despesa::query()
             ->leftJoin('categorias_despesa as categorias', 'categorias.id', '=', 'despesas.categoria_id')
             ->where('despesas.solicitacao_reembolso_id', $solicitacaoId)
             ->orderBy('despesas.id')
-            ->get(['despesas.*', 'categorias.nome as categoria_nome'])
-            ->map(fn (Despesa $despesa): array => [
-                'id' => $despesa->id,
-                'categoria_id' => $despesa->categoria_id,
-                'categoria_nome' => $despesa->categoria_nome,
-                'descricao' => $despesa->descricao,
-                'data_despesa' => $despesa->data_despesa?->toDateString(),
-                'valor_centavos' => $despesa->valor_centavos,
-                'numero_comprovante' => $despesa->numero_comprovante,
-                'observacoes' => $despesa->observacoes,
-            ])->all();
+            ->select(['despesas.*', 'categorias.nome as categoria_nome']);
+    }
+
+    private function dadosDespesa(Despesa $despesa): array
+    {
+        return [
+            'id' => $despesa->id,
+            'categoria_id' => $despesa->categoria_id,
+            'categoria_nome' => $despesa->categoria_nome,
+            'descricao' => $despesa->descricao,
+            'data_despesa' => $despesa->data_despesa?->toDateString(),
+            'valor_centavos' => $despesa->valor_centavos,
+            'numero_comprovante' => $despesa->numero_comprovante,
+            'observacoes' => $despesa->observacoes,
+        ];
     }
 
     /** @return list<int> */

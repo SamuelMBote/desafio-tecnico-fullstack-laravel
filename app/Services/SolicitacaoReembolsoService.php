@@ -6,6 +6,8 @@ use App\Concerns\RegrasValidacaoDespesas;
 use App\Concerns\RegrasValidacaoIdentificacao;
 use App\DTOs\ConfirmarSolicitacaoDTO;
 use App\DTOs\ConsultarRascunhoDTO;
+use App\DTOs\ConsultarSolicitacaoDTO;
+use App\DTOs\ListarSolicitacoesDTO;
 use App\DTOs\ReprocessarSolicitacaoDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\AcaoIdentificacao;
@@ -14,6 +16,7 @@ use App\Enums\SituacaoSolicitacao;
 use App\Jobs\ProcessarSolicitacaoReembolso;
 use App\Repositories\DespesaRepository;
 use App\Repositories\SolicitacaoReembolsoRepository;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -38,9 +41,22 @@ class SolicitacaoReembolsoService
         return strtolower((string) Str::ulid());
     }
 
-    public function listar(int $usuarioId): array
+    public function listar(ListarSolicitacoesDTO $dados): LengthAwarePaginator
     {
-        return $this->solicitacaoRepository->listarDoUsuario($usuarioId);
+        return $this->solicitacaoRepository->listarDoUsuario($dados);
+    }
+
+    public function consultarDetalhes(ConsultarSolicitacaoDTO $dados): array
+    {
+        $solicitacao = $this->solicitacaoRepository->buscarDoUsuario($dados->usuarioId, $dados->protocolo);
+
+        Gate::authorize('visualizar', $solicitacao);
+
+        return [
+            ...$this->solicitacaoRepository->dadosResultado($solicitacao),
+            'identificacao' => $this->solicitacaoRepository->dadosIdentificacao($solicitacao),
+            'despesas' => $this->despesaRepository->listarResultadosDaSolicitacao($solicitacao->id),
+        ];
     }
 
     public function consultarRascunho(ConsultarRascunhoDTO $dados): array
