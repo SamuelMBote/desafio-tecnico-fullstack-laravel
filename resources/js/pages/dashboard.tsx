@@ -15,6 +15,7 @@ import SeletorData from '@/components/seletor-data';
 import SolicitacaoLinha from '@/components/solicitacao-linha';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -38,12 +39,20 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 type Filtros = {
+    protocolo: string;
+    nome_solicitante: string;
     situacao: SituacaoSolicitacao | 'todas';
     inicio: string;
     fim: string;
 };
 
-const filtrosIniciais: Filtros = { situacao: 'todas', inicio: '', fim: '' };
+const filtrosIniciais: Filtros = {
+    protocolo: '',
+    nome_solicitante: '',
+    situacao: 'todas',
+    inicio: '',
+    fim: '',
+};
 type Props = {
     solicitacoes: SolicitacaoResumo[];
     mensagemConfirmacao?: string | null;
@@ -67,7 +76,12 @@ export default function MinhasSolicitacoes({
     const erroReprocessamento =
         errors.reprocessamento ?? errors.ciclo_processamento;
     const erroFiltros =
-        errors.situacao ?? errors.inicio ?? errors.fim ?? errors.pagina;
+        errors.protocolo ??
+        errors.nome_solicitante ??
+        errors.situacao ??
+        errors.inicio ??
+        errors.fim ??
+        errors.pagina;
     const [filtros, setFiltros] = useState<Filtros>(filtrosAplicados);
     const [consultando, setConsultando] = useState(false);
     const {
@@ -81,6 +95,8 @@ export default function MinhasSolicitacoes({
     const periodoInvalido =
         !!filtros.inicio && !!filtros.fim && filtros.inicio > filtros.fim;
     const temFiltros =
+        !!filtrosAplicados.protocolo ||
+        !!filtrosAplicados.nome_solicitante ||
         filtrosAplicados.situacao !== 'todas' ||
         !!filtrosAplicados.inicio ||
         !!filtrosAplicados.fim;
@@ -89,6 +105,9 @@ export default function MinhasSolicitacoes({
         router.get(
             dashboard.url({
                 query: {
+                    protocolo: criterios.protocolo.trim() || undefined,
+                    nome_solicitante:
+                        criterios.nome_solicitante.trim() || undefined,
                     situacao:
                         criterios.situacao === 'todas'
                             ? undefined
@@ -169,6 +188,58 @@ export default function MinhasSolicitacoes({
                         noValidate
                         className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
                     >
+                        <div className="grid min-w-0 gap-2 xl:col-span-2">
+                            <Label htmlFor="protocolo">Protocolo</Label>
+                            <Input
+                                id="protocolo"
+                                type="search"
+                                value={filtros.protocolo}
+                                onChange={(event) =>
+                                    setFiltros({
+                                        ...filtros,
+                                        protocolo: event.target.value,
+                                    })
+                                }
+                                placeholder="Informe o protocolo completo"
+                                autoComplete="off"
+                                spellCheck={false}
+                                disabled={consultando}
+                                aria-invalid={!!errors.protocolo}
+                                aria-describedby={
+                                    errors.protocolo
+                                        ? 'erro-filtros'
+                                        : undefined
+                                }
+                            />
+                        </div>
+
+                        <div className="grid min-w-0 gap-2 xl:col-span-2">
+                            <Label htmlFor="nome-solicitante">
+                                Nome do solicitante
+                            </Label>
+                            <Input
+                                id="nome-solicitante"
+                                type="search"
+                                value={filtros.nome_solicitante}
+                                onChange={(event) =>
+                                    setFiltros({
+                                        ...filtros,
+                                        nome_solicitante: event.target.value,
+                                    })
+                                }
+                                placeholder="Digite o nome ou parte dele"
+                                maxLength={255}
+                                autoComplete="off"
+                                disabled={consultando}
+                                aria-invalid={!!errors.nome_solicitante}
+                                aria-describedby={
+                                    errors.nome_solicitante
+                                        ? 'erro-filtros'
+                                        : undefined
+                                }
+                            />
+                        </div>
+
                         <div className="grid min-w-0 gap-2">
                             <Label htmlFor="situacao">Situação</Label>
                             <Select
@@ -273,6 +344,7 @@ export default function MinhasSolicitacoes({
                         )}
                         {erroFiltros && (
                             <p
+                                id="erro-filtros"
                                 role="alert"
                                 className="text-sm text-destructive sm:col-span-2 xl:col-span-4"
                             >
@@ -282,7 +354,7 @@ export default function MinhasSolicitacoes({
                     </form>
 
                     <div className="overflow-x-auto border-y">
-                        <table className="w-full min-w-[850px] text-left text-sm">
+                        <table className="w-full min-w-[1000px] text-left text-sm">
                             <thead className="bg-muted/50 text-xs font-medium text-muted-foreground">
                                 <tr>
                                     <th scope="col" className="px-5 py-3">
@@ -298,7 +370,13 @@ export default function MinhasSolicitacoes({
                                         scope="col"
                                         className="px-4 py-3 text-right"
                                     >
-                                        Valor total
+                                        Valor solicitado
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        className="px-4 py-3 text-right"
+                                    >
+                                        Valor aprovado
                                     </th>
                                     <th scope="col" className="px-4 py-3">
                                         Situação
@@ -343,7 +421,7 @@ export default function MinhasSolicitacoes({
                             </h2>
                             <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted-foreground">
                                 {temFiltros
-                                    ? 'Revise o período ou a situação selecionada para encontrar suas solicitações.'
+                                    ? 'Revise os filtros informados para encontrar suas solicitações.'
                                     : 'Seus pedidos de reembolso aparecerão aqui após a criação da primeira solicitação.'}
                             </p>
                             {temFiltros && (

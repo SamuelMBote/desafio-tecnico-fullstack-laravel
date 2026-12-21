@@ -12,5 +12,7 @@ final readonly class ListarSolicitacoesDTO
         public ?string $inicio,
         public ?string $fim,
         public int $pagina,
+        public ?string $protocolo = null,
+        public ?string $nomeSolicitante = null,
     ) {}
 }

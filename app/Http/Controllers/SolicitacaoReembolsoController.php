@@ -43,11 +43,15 @@ class SolicitacaoReembolsoController extends Controller
             inicio: $request->validated('inicio'),
             fim: $request->validated('fim'),
             pagina: (int) ($request->validated('pagina') ?? 1),
+            protocolo: $request->validated('protocolo'),
+            nomeSolicitante: $request->validated('nome_solicitante'),
         );
         $paginador = $this->solicitacaoService->listar($dados);
 
         if ($paginador->currentPage() > $paginador->lastPage()) {
             return to_route('dashboard', array_filter([
+                'protocolo' => $dados->protocolo,
+                'nome_solicitante' => $dados->nomeSolicitante,
                 'situacao' => $dados->situacao?->value,
                 'inicio' => $dados->inicio,
                 'fim' => $dados->fim,
@@ -66,6 +70,8 @@ class SolicitacaoReembolsoController extends Controller
                 },
             ], $paginador->items()),
             'filtros' => [
+                'protocolo' => $dados->protocolo ?? '',
+                'nome_solicitante' => $dados->nomeSolicitante ?? '',
                 'situacao' => $dados->situacao?->value ?? 'todas',
                 'inicio' => $dados->inicio ?? '',
                 'fim' => $dados->fim ?? '',

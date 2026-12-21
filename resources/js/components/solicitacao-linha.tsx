@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { Eye, PencilLine } from 'lucide-react';
 import { formatadorData } from '@/lib/formato-data';
 import { situacoes } from '@/lib/situacoes';
-import { formatadorMoeda } from '@/lib/valores-monetarios';
+import { formatarValorEmReais } from '@/lib/valores-monetarios';
 import type { SolicitacaoResumo } from '@/types';
 import BotaoReprocessarSolicitacao from './botao-reprocessar-solicitacao';
 import { Badge } from './ui/badge';
@@ -30,9 +30,12 @@ export default function SolicitacaoLinha({
                 {formatadorData.format(new Date(solicitacao.created_at))}
             </td>
             <td className="px-4 py-4 text-right font-medium whitespace-nowrap tabular-nums">
-                {formatadorMoeda.format(
-                    solicitacao.total_solicitado_centavos / 100,
-                )}
+                {formatarValorEmReais(solicitacao.total_solicitado_centavos)}
+            </td>
+            <td className="px-4 py-4 text-right font-medium whitespace-nowrap tabular-nums">
+                {typeof solicitacao.total_aprovado_centavos === 'number'
+                    ? formatarValorEmReais(solicitacao.total_aprovado_centavos)
+                    : '—'}
             </td>
             <td className="px-4 py-4">
                 <Badge variant="outline" className={situacao.classe}>

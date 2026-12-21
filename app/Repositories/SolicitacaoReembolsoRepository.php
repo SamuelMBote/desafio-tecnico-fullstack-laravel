@@ -19,6 +19,14 @@ class SolicitacaoReembolsoRepository
         $consulta = SolicitacaoReembolso::query()
             ->where('usuario_id', $dados->usuarioId);
 
+        if ($dados->protocolo !== null) {
+            $consulta->where('protocolo', $dados->protocolo);
+        }
+
+        if ($dados->nomeSolicitante !== null) {
+            $consulta->whereLike('nome_solicitante', '%'.addcslashes($dados->nomeSolicitante, '\\%_').'%');
+        }
+
         if ($dados->situacao !== null) {
             $consulta->where('situacao', $dados->situacao->value);
         }
@@ -36,7 +44,7 @@ class SolicitacaoReembolsoRepository
             ->orderByDesc('id')
             ->paginate(15, [
                 'id', 'protocolo', 'nome_solicitante', 'situacao', 'ciclo_processamento',
-                'total_solicitado_centavos', 'created_at', 'concluida_em',
+                'total_solicitado_centavos', 'total_aprovado_centavos', 'created_at', 'concluida_em',
             ], 'pagina', $dados->pagina)
             ->through(fn (SolicitacaoReembolso $solicitacao): array => [
                 'id' => $solicitacao->id,
@@ -44,6 +52,7 @@ class SolicitacaoReembolsoRepository
                 'nome_solicitante' => $solicitacao->nome_solicitante,
                 'created_at' => $solicitacao->created_at->toISOString(),
                 'total_solicitado_centavos' => $solicitacao->total_solicitado_centavos,
+                'total_aprovado_centavos' => $solicitacao->total_aprovado_centavos,
                 'situacao' => $solicitacao->situacao->value,
                 'ciclo_processamento' => $solicitacao->ciclo_processamento,
                 'concluida_em' => $solicitacao->concluida_em?->toISOString(),

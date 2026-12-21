@@ -13,6 +13,10 @@ class ListarSolicitacoesRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if (is_string($this->input('protocolo'))) {
+            $this->merge(['protocolo' => strtolower($this->input('protocolo'))]);
+        }
+
         if ($this->input('situacao') === 'todas') {
             $this->merge(['situacao' => null]);
         }
@@ -21,6 +25,8 @@ class ListarSolicitacoesRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'protocolo' => ['nullable', 'string', 'ulid'],
+            'nome_solicitante' => ['nullable', 'string', 'max:255'],
             'situacao' => ['nullable', Rule::enum(SituacaoSolicitacao::class)],
             'inicio' => ['nullable', 'date_format:Y-m-d', 'regex:/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/'],
             'fim' => ['nullable', 'date_format:Y-m-d', 'regex:/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/'],
@@ -44,6 +50,10 @@ class ListarSolicitacoesRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'protocolo.string' => 'Informe um protocolo válido.',
+            'protocolo.ulid' => 'Informe um protocolo válido de 26 caracteres.',
+            'nome_solicitante.string' => 'Informe um nome de solicitante válido.',
+            'nome_solicitante.max' => 'O nome do solicitante deve ter até 255 caracteres.',
             'situacao.enum' => 'Selecione uma situação válida.',
             'inicio.date_format' => 'Informe uma data inicial válida.',
             'inicio.regex' => 'Informe uma data inicial válida.',

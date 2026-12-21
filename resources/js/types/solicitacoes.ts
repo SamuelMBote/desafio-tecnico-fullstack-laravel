@@ -11,6 +11,7 @@ export type SolicitacaoResumo = {
     nome_solicitante: string | null;
     created_at: string;
     total_solicitado_centavos: number;
+    total_aprovado_centavos: number | null;
     situacao: SituacaoSolicitacao;
     ciclo_processamento: number;
     concluida_em: string | null;
