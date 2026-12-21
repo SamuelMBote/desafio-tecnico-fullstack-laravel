@@ -288,3 +288,65 @@ test('a falha definitiva de um Job repetido preserva um resultado já publicado'
     expect($solicitacao->tentativasProcessamento()->sole()->situacao)->toBe(SituacaoTentativa::SUCESSO);
     $this->travelBack();
 });
+
+test('reprocessa manualmente e conclui uma solicitação que esgotou as três tentativas automáticas', function () {
+    $this->travelTo(Carbon::parse('2026-12-20 09:00:00', config('app.timezone')));
+    $solicitacao = criarSolicitacaoParaTentativas();
+    $despesa = $solicitacao->despesas()->sole();
+    $falhar = true;
+
+    Event::listen('eloquent.updating: '.SolicitacaoReembolso::class, function (SolicitacaoReembolso $registro) use ($solicitacao, &$falhar): void {
+        if ($falhar && $registro->id === $solicitacao->id && $registro->situacao === SituacaoSolicitacao::PROCESSADA) {
+            throw new RuntimeException('Falha técnica simulada para homologação.');
+        }
+    });
+    config(['logging.default' => 'null']);
+    Exceptions::fake([RuntimeException::class]);
+    $fila = enfileirarJobParaTentativas($solicitacao);
+    $worker = app('queue.worker');
+    $opcoes = new WorkerOptions(sleep: 0, maxTries: 3);
+
+    $worker->runNextJob('database', $fila, $opcoes);
+    $this->travel(10)->seconds();
+    $worker->runNextJob('database', $fila, $opcoes);
+    $this->travel(30)->seconds();
+    $worker->runNextJob('database', $fila, $opcoes);
+
+    expect($solicitacao->fresh()->situacao)->toBe(SituacaoSolicitacao::FALHA);
+    expect($solicitacao->tentativasProcessamento()->where('ciclo', 1)->count())->toBe(3);
+    expect($despesa->fresh()->resultado)->toBeNull();
+    $this->assertDatabaseMissing('motivos_reprovacao', ['despesa_id' => $despesa->id]);
+    $historico = $solicitacao->tentativasProcessamento()->orderBy('id')->get()->map->getAttributes()->all();
+
+    $falhar = false;
+    $ultimoJobId = DB::table('jobs')->max('id') ?? 0;
+    $this->actingAs($solicitacao->usuario)
+        ->post(route('solicitacoes.reprocessar', $solicitacao->protocolo), ['ciclo_processamento' => 1])
+        ->assertRedirect(route('dashboard'));
+
+    $registro = DB::table('jobs')->where('id', '>', $ultimoJobId)->sole();
+    DB::table('jobs')->where('id', $registro->id)->update(['queue' => $fila]);
+    $worker->runNextJob('database', $fila, $opcoes);
+
+    $this->assertDatabaseHas('solicitacoes_reembolso', [
+        'id' => $solicitacao->id,
+        'situacao' => SituacaoSolicitacao::PROCESSADA->value,
+        'ciclo_processamento' => 2,
+        'total_solicitado_centavos' => 60000,
+        'total_aprovado_centavos' => 0,
+        'total_reprovado_centavos' => 60000,
+        'quantidade_reprovada' => 1,
+    ]);
+    expect($solicitacao->tentativasProcessamento()->where('ciclo', 1)->orderBy('id')->get()->map->getAttributes()->all())->toBe($historico);
+    $this->assertDatabaseHas('tentativas_processamento', [
+        'solicitacao_reembolso_id' => $solicitacao->id,
+        'ciclo' => 2,
+        'numero_tentativa' => 1,
+        'situacao' => SituacaoTentativa::SUCESSO->value,
+    ]);
+    expect($despesa->fresh()->resultado)->toBe(ResultadoDespesa::REPROVADA);
+    expect($despesa->motivosReprovacao()->sole()->codigo)->toBe('valor_acima_limite');
+    $this->assertDatabaseMissing('jobs', ['queue' => $fila]);
+    Exceptions::assertReportedCount(3);
+    $this->travelBack();
+});
