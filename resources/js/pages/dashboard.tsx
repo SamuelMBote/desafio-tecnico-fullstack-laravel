@@ -1,8 +1,9 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import {
     CheckCircle2,
     ChevronLeft,
     ChevronRight,
+    CircleAlert,
     Eye,
     Filter,
     PencilLine,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
+import BotaoReprocessarSolicitacao from '@/components/botao-reprocessar-solicitacao';
 import SeletorData from '@/components/seletor-data';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -119,7 +121,12 @@ function SolicitacaoLinha({ solicitacao }: { solicitacao: SolicitacaoResumo }) {
                     : '—'}
             </td>
             <td className="px-5 py-4 text-right">
-                {solicitacao.url ? (
+                {solicitacao.situacao === 'falha' ? (
+                    <BotaoReprocessarSolicitacao
+                        protocolo={solicitacao.protocolo}
+                        cicloProcessamento={solicitacao.ciclo_processamento}
+                    />
+                ) : solicitacao.url ? (
                     <Button variant="ghost" size="sm" asChild>
                         <Link href={solicitacao.url}>
                             <IconeAcao />
@@ -146,6 +153,9 @@ export default function MinhasSolicitacoes({
     solicitacoes = [],
     mensagemConfirmacao,
 }: Props) {
+    const { errors } = usePage().props;
+    const erroReprocessamento =
+        errors.reprocessamento ?? errors.ciclo_processamento;
     const [filtros, setFiltros] = useState<Filtros>(filtrosIniciais);
     const [filtrosAplicados, setFiltrosAplicados] =
         useState<Filtros>(filtrosIniciais);
@@ -230,6 +240,15 @@ export default function MinhasSolicitacoes({
                     <Alert role="status">
                         <CheckCircle2 />
                         <AlertTitle>{mensagemConfirmacao}</AlertTitle>
+                    </Alert>
+                )}
+
+                {erroReprocessamento && (
+                    <Alert variant="destructive">
+                        <CircleAlert />
+                        <AlertTitle className="line-clamp-none">
+                            {erroReprocessamento}
+                        </AlertTitle>
                     </Alert>
                 )}
 

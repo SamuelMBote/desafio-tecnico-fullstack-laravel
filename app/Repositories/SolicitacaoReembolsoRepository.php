@@ -17,13 +17,14 @@ class SolicitacaoReembolsoRepository
             ->where('usuario_id', $usuarioId)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->get(['id', 'protocolo', 'situacao', 'total_solicitado_centavos', 'created_at', 'concluida_em'])
+            ->get(['id', 'protocolo', 'situacao', 'ciclo_processamento', 'total_solicitado_centavos', 'created_at', 'concluida_em'])
             ->map(fn (SolicitacaoReembolso $solicitacao): array => [
                 'id' => $solicitacao->id,
                 'protocolo' => $solicitacao->protocolo,
                 'created_at' => $solicitacao->created_at->toISOString(),
                 'total_solicitado_centavos' => $solicitacao->total_solicitado_centavos,
                 'situacao' => $solicitacao->situacao->value,
+                'ciclo_processamento' => $solicitacao->ciclo_processamento,
                 'concluida_em' => $solicitacao->concluida_em?->toISOString(),
             ])->all();
     }
@@ -96,13 +97,27 @@ class SolicitacaoReembolsoRepository
         $solicitacao->enviada_em = now();
         $solicitacao->ciclo_processamento = 1;
         $solicitacao->total_solicitado_centavos = $totalCentavos;
+        $this->limparResultado($solicitacao);
+
+        $solicitacao->save();
+    }
+
+    public function registrarReprocessamento(SolicitacaoReembolso $solicitacao): void
+    {
+        $solicitacao->ciclo_processamento++;
+        $solicitacao->situacao = SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO;
+        $this->limparResultado($solicitacao);
+
+        $solicitacao->save();
+    }
+
+    private function limparResultado(SolicitacaoReembolso $solicitacao): void
+    {
         $solicitacao->total_aprovado_centavos = null;
         $solicitacao->total_reprovado_centavos = null;
         $solicitacao->quantidade_aprovada = null;
         $solicitacao->quantidade_reprovada = null;
         $solicitacao->concluida_em = null;
-
-        $solicitacao->save();
     }
 
     public function buscarParaProcessamento(int $solicitacaoId, int $ciclo): ?SolicitacaoReembolso

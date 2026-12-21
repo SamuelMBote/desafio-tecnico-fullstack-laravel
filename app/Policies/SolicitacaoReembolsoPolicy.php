@@ -27,6 +27,13 @@ class SolicitacaoReembolsoPolicy
             : Response::denyAsNotFound();
     }
 
+    public function reprocessar(User $usuario, SolicitacaoReembolso $solicitacao): Response
+    {
+        return $this->pertenceAoUsuario($usuario, $solicitacao)
+            ? Response::allow()
+            : Response::denyAsNotFound();
+    }
+
     private function pertenceAoUsuario(User $usuario, SolicitacaoReembolso $solicitacao): bool
     {
         return $solicitacao->usuario_id === $usuario->id;

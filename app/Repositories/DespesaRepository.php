@@ -6,6 +6,7 @@ use App\DTOs\DespesaDTO;
 use App\DTOs\ResultadoAnaliseDespesaDTO;
 use App\Enums\CodigoMotivoReprovacao;
 use App\Models\Despesa;
+use App\Models\MotivoReprovacao;
 use UnexpectedValueException;
 
 class DespesaRepository
@@ -105,5 +106,16 @@ class DespesaRepository
                 ], $resultado->motivos),
             );
         }
+    }
+
+    public function limparResultadosDaSolicitacao(int $solicitacaoId): void
+    {
+        $despesas = Despesa::query()->where('solicitacao_reembolso_id', $solicitacaoId);
+
+        MotivoReprovacao::query()
+            ->whereIn('despesa_id', (clone $despesas)->select('id'))
+            ->delete();
+
+        $despesas->whereNotNull('resultado')->update(['resultado' => null]);
     }
 }

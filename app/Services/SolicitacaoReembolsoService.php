@@ -6,6 +6,7 @@ use App\Concerns\RegrasValidacaoDespesas;
 use App\Concerns\RegrasValidacaoIdentificacao;
 use App\DTOs\ConfirmarSolicitacaoDTO;
 use App\DTOs\ConsultarRascunhoDTO;
+use App\DTOs\ReprocessarSolicitacaoDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\AcaoIdentificacao;
 use App\Enums\EtapaSolicitacao;
@@ -155,6 +156,36 @@ class SolicitacaoReembolsoService
             ));
 
             return true;
+        });
+    }
+
+    public function reprocessar(ReprocessarSolicitacaoDTO $dados): void
+    {
+        DB::transaction(function () use ($dados): void {
+            $solicitacao = $this->solicitacaoRepository->buscarDoUsuario(
+                $dados->usuarioId,
+                $dados->protocolo,
+                bloquear: true,
+            );
+
+            Gate::authorize('reprocessar', $solicitacao);
+
+            if (
+                $solicitacao->situacao !== SituacaoSolicitacao::FALHA ||
+                $solicitacao->ciclo_processamento !== $dados->cicloEsperado
+            ) {
+                throw ValidationException::withMessages([
+                    'reprocessamento' => 'O reprocessamento está disponível apenas para solicitações em falha no ciclo atual.',
+                ]);
+            }
+
+            $this->despesaRepository->limparResultadosDaSolicitacao($solicitacao->id);
+            $this->solicitacaoRepository->registrarReprocessamento($solicitacao);
+
+            Bus::dispatch(new ProcessarSolicitacaoReembolso(
+                solicitacaoId: $solicitacao->id,
+                cicloProcessamento: $solicitacao->ciclo_processamento,
+            ));
         });
     }
 

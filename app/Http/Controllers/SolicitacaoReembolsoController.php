@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\DTOs\ConfirmarSolicitacaoDTO;
 use App\DTOs\ConsultarRascunhoDTO;
 use App\DTOs\DespesaDTO;
+use App\DTOs\ReprocessarSolicitacaoDTO;
 use App\DTOs\SalvarDespesasDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\AcaoDespesas;
@@ -12,6 +13,7 @@ use App\Enums\AcaoIdentificacao;
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
 use App\Http\Requests\ConfirmarSolicitacaoRequest;
+use App\Http\Requests\ReprocessarSolicitacaoRequest;
 use App\Http\Requests\SalvarDespesasRequest;
 use App\Http\Requests\SalvarIdentificacaoRequest;
 use App\Services\CategoriaDespesaService;
@@ -179,6 +181,20 @@ class SolicitacaoReembolsoController extends Controller
             $confirmada
                 ? 'Solicitação enviada com sucesso. Aguarde o processamento.'
                 : 'Esta solicitação já foi enviada.',
+        );
+    }
+
+    public function reprocessar(ReprocessarSolicitacaoRequest $request): RedirectResponse
+    {
+        $this->solicitacaoService->reprocessar(new ReprocessarSolicitacaoDTO(
+            usuarioId: $request->user()->id,
+            protocolo: strtolower($request->validated('protocolo')),
+            cicloEsperado: (int) $request->validated('ciclo_processamento'),
+        ));
+
+        return to_route('dashboard')->with(
+            'mensagem_confirmacao',
+            'Solicitação reenviada com sucesso. Aguarde o processamento.',
         );
     }
 
