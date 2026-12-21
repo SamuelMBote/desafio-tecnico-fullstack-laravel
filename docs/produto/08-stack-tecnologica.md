@@ -182,7 +182,7 @@ O workflow `.github/workflows/ci.yml` instala as dependências pelos lockfiles, 
 - Build Vite, geração Wayfinder, ESLint, Prettier, TypeScript e Pint aprovados.
 - Verificação de confirmações e edições concorrentes, interrupções do worker e reprocessamento.
 
-O último commit publicado na revisão registrada (`9410bad`) passou no [CI #10](https://github.com/SamuelMBote/desafio-tecnico-fullstack-laravel/actions/runs/50716125553). A confirmação remota das alterações finais depende da publicação da branch.
+O commit publicado `c22f601` passou em todas as etapas do [CI #11](https://github.com/SamuelMBote/desafio-tecnico-fullstack-laravel/actions/runs/50727623055), com 275 testes e 2.869 asserções em 21,03 segundos. A instalação a partir de um clone limpo também foi confirmada pelo responsável pelo produto em 21/12/2026.
 
 ## 7. Escopo e limitações conhecidas
 
@@ -191,7 +191,6 @@ O último commit publicado na revisão registrada (`9410bad`) passou no [CI #10]
 - Os registros fictícios em espera e em processamento são estados preparados para demonstração. A execução real é demonstrada pelo envio de uma nova solicitação ou pelo reprocessamento de uma falha.
 - O reprocessamento em lote abrange a página selecionada, com até 15 solicitações.
 - Os cenários obrigatórios possuem cobertura automatizada. A interface foi conferida manualmente pelo responsável pelo produto durante o desenvolvimento, incluindo o layout móvel. A execução visual de cada passo do roteiro final, como recuperação offline do polling, permanece disponível para reprodução.
-- A validação final de instalação a partir de um clone limpo e a confirmação do CI da versão publicada permanecem no checklist de entrega.
 
 O escopo funcional é o ciclo de solicitação, análise automática e consulta de reembolsos definido pelo enunciado. A documentação de produto mantém o detalhamento dos critérios de aceite e dos limites do escopo.
 

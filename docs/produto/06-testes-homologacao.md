@@ -184,4 +184,10 @@ Em 21/12/2026, `ConcorrenciaProcessamentoTest` passou a exercitar integralmente 
 | Pint | Aprovado |
 | CI no último commit publicado (`9410bad`) | [Execução #10 aprovada](https://github.com/SamuelMBote/desafio-tecnico-fullstack-laravel/actions/runs/50716125553) |
 
-A validação local do B07 está concluída. A suíte foi executada com a estrutura do banco de testes previamente preparada. A confirmação do CI para o código final depende da publicação da branch. A validação visual do layout móvel foi confirmada pelo responsável pelo produto, e os roteiros manuais detalhados continuam disponíveis para a equipe avaliadora reproduzir os cenários.
+A validação local do B07 está concluída. A suíte foi executada com a estrutura do banco de testes previamente preparada. A validação visual do layout móvel foi confirmada pelo responsável pelo produto, e os roteiros manuais detalhados continuam disponíveis para a equipe avaliadora reproduzir os cenários.
+
+### Validação da entrega (B08)
+
+Em 21/12/2026, o responsável pelo produto confirmou que a instalação a partir de um clone limpo do projeto, com o Compose executado em uma instância de validação e volumes separados, foi bem-sucedida.
+
+O commit publicado `c22f601` passou em todas as etapas da [execução CI #11](https://github.com/SamuelMBote/desafio-tecnico-fullstack-laravel/actions/runs/50727623055). O log do job registra 275 testes aprovados e 2.869 asserções em 21,03 segundos. Essa execução instalou as dependências dos lockfiles, preparou a base PostgreSQL descartável, compilou os assets e executou ESLint, Prettier, TypeScript, Pint e Pest. O resultado consolida a validação local e a verificação da branch publicada.

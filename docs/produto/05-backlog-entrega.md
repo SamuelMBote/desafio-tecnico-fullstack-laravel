@@ -28,7 +28,7 @@ Repositories e Policies serão implementados de forma incremental, junto aos con
 - [x] B04 — Solicitação aceita com worker parado e posteriormente analisada com resultados coerentes.
 - [x] B05 — Falha técnica recuperável, esgotamento das tentativas, reprocessamento e consistência diante de Jobs repetidos.
 - [x] B06 — Consulta responsiva com filtros, paginação, detalhes e acompanhamento automático.
-- [x] B07 — Testes automatizados, verificações locais do CI e homologação funcional concluídos, com resultados registrados. A confirmação remota das alterações finais depende da publicação da branch.
+- [x] B07 — Testes automatizados, verificações locais do CI e homologação funcional concluídos, com aprovação também do CI da branch publicada.
 - [ ] B08 — Instalação documentada, entregáveis completos e PR preparado.
 
 ### Sequência de desenvolvimento do B03
@@ -88,7 +88,7 @@ Os testes verificam a conclusão do novo ciclo pela fila real, a rejeição de p
 
 - [x] Revisar a cobertura dos nove cenários mínimos da seção 6 do enunciado e completar os casos de retomada após novo login e rejeição de valores textuais nas despesas.
 - [x] Executar a suíte completa e as verificações locais do CI, conferindo o último pipeline publicado.
-- [ ] Confirmar a execução do CI após publicar as alterações finais do B07.
+- [x] Confirmar a execução do CI após publicar as alterações finais do B07. A execução [CI #11](https://github.com/SamuelMBote/desafio-tecnico-fullstack-laravel/actions/runs/50727623055) passou com 275 testes e 2.869 asserções.
 - [x] Validar a jornada de reembolso, a fila e a recuperação de falhas por meio dos testes funcionais realizados durante o desenvolvimento e das suítes automatizadas.
 - [x] Conferir a interface e a responsividade em dispositivos móveis, conforme validação do responsável pelo produto.
 - [x] Completar os cenários de confirmação e edição concorrentes, executar novamente as verificações locais e registrar o resultado final no [roteiro de homologação](06-testes-homologacao.md).
@@ -96,9 +96,10 @@ Os testes verificam a conclusão do novo ciclo pela fila real, a rejeição de p
 ### Sequência de entrega do B08
 
 - [x] Revisar os entregáveis obrigatórios da seção 7 do enunciado, conferir o versionamento e a presença das configurações de instalação.
-- [ ] Validar a instalação a partir de um clone limpo seguindo exclusivamente o `INSTALL.md`.
+- [x] Validar a instalação a partir de um clone limpo seguindo o `INSTALL.md`, com confirmação do responsável pelo produto em 21/12/2026.
 - [x] Consolidar as justificativas de arquitetura, os resultados dos testes e as limitações conhecidas no `INSTALL.md` e na documentação técnica.
-- [ ] Incluir a documentação no Git, confirmar o CI da branch publicada e preparar o Pull Request de entrega.
+- [x] Incluir a documentação no Git e confirmar o CI da branch publicada.
+- [ ] Preparar e abrir o Pull Request de entrega.
 
 ## 3. Definição de pronto (DoD)
 
@@ -129,13 +130,13 @@ A entrega final requer, adicionalmente, a verificação do roteiro de instalaç�
 - [x] Migrations, factories e seeders com dados fictícios versionados.
 - [x] Testes automatizados com os cenários mínimos do desafio, incluindo os 275 testes aprovados no B07.
 - [x] `.env.example` versionado com a configuração local de aplicação, PostgreSQL e fila Database, chave de aplicação vazia e credenciais fictícias.
-- [ ] `INSTALL.md` presente localmente, com instruções de instalação, execução, dados fictícios, testes e reprodução de falha técnica. Pendente inclusão no Git e validação do roteiro em um clone limpo.
-- [ ] Documentação das decisões de arquitetura, resultados da homologação e limitações conhecidas consolidada em `docs/produto/`. Pendente inclusão dos documentos no Git.
-- [ ] Instalação verificada a partir de um clone, seguindo a documentação fornecida.
+- [x] `INSTALL.md` versionado, com instruções de instalação, execução, dados fictícios, testes e reprodução de falha técnica.
+- [x] Documentação das decisões de arquitetura, resultados da homologação e limitações conhecidas consolidada e versionada em `docs/produto/`.
+- [x] Instalação verificada a partir de um clone limpo em um ambiente Docker com volumes independentes, conforme confirmação do responsável pelo produto.
 - [x] README original preservado desde a revisão do enunciado anterior à implementação.
 - [x] Arquivos `.env`, chaves armazenadas em `storage/` e caches ignorados. A revisão dos caminhos rastreados, do histórico de nomes de arquivos e de padrões comuns de credenciais no código versionado não identificou arquivos de ambiente particulares ou chaves reais.
 
-A revisão de 21/12/2026 também confirmou a validade das configurações Compose de avaliação e desenvolvimento com `docker compose config --quiet` e `docker compose -f compose.yaml -f compose.dev.yaml config --quiet`. Os arquivos temporários `storage/framework/lsp-*.php` estão excluídos do Git e do contexto de build. A execução da instalação a partir do clone integra o próximo passo do B08.
+A revisão de 21/12/2026 também confirmou a validade das configurações Compose de avaliação e desenvolvimento com `docker compose config --quiet` e `docker compose -f compose.yaml -f compose.dev.yaml config --quiet`. Os arquivos temporários `storage/framework/lsp-*.php` estão excluídos do Git e do contexto de build. Após a revisão, o responsável pelo produto confirmou a instalação bem-sucedida a partir do clone de validação. O commit publicado `c22f601`, com a documentação e o `INSTALL.md`, passou em todas as etapas do CI #11.
 
 ## 6. Procedimento de submissão
 
