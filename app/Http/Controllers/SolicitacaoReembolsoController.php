@@ -8,6 +8,7 @@ use App\DTOs\ConsultarSolicitacaoDTO;
 use App\DTOs\DespesaDTO;
 use App\DTOs\ListarSolicitacoesDTO;
 use App\DTOs\ReprocessarSolicitacaoDTO;
+use App\DTOs\ReprocessarSolicitacoesDTO;
 use App\DTOs\SalvarDespesasDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\AcaoDespesas;
@@ -17,6 +18,7 @@ use App\Enums\SituacaoSolicitacao;
 use App\Http\Requests\ConfirmarSolicitacaoRequest;
 use App\Http\Requests\ListarSolicitacoesRequest;
 use App\Http\Requests\ReprocessarSolicitacaoRequest;
+use App\Http\Requests\ReprocessarSolicitacoesRequest;
 use App\Http\Requests\SalvarDespesasRequest;
 use App\Http\Requests\SalvarIdentificacaoRequest;
 use App\Services\CategoriaDespesaService;
@@ -279,6 +281,27 @@ class SolicitacaoReembolsoController extends Controller
         return $destino->with(
             'mensagem_confirmacao',
             'Solicitação reenviada com sucesso. Aguarde o processamento.',
+        );
+    }
+
+    public function reprocessarEmLote(ReprocessarSolicitacoesRequest $request): RedirectResponse
+    {
+        $usuarioId = $request->user()->id;
+        $dados = new ReprocessarSolicitacoesDTO(array_map(
+            fn (array $solicitacao): ReprocessarSolicitacaoDTO => new ReprocessarSolicitacaoDTO(
+                usuarioId: $usuarioId,
+                protocolo: strtolower($solicitacao['protocolo']),
+                cicloEsperado: (int) $solicitacao['ciclo_processamento'],
+            ),
+            $request->validated('solicitacoes'),
+        ));
+        $quantidade = $this->solicitacaoService->reprocessarEmLote($dados);
+
+        return to_route('dashboard')->with(
+            'mensagem_confirmacao',
+            $quantidade === 1
+                ? 'Solicitação reenviada com sucesso. Aguarde o processamento.'
+                : "$quantidade solicitações reenviadas com sucesso. Aguarde o processamento.",
         );
     }
 

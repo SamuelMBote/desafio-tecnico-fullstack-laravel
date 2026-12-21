@@ -9,6 +9,7 @@ use App\DTOs\ConsultarRascunhoDTO;
 use App\DTOs\ConsultarSolicitacaoDTO;
 use App\DTOs\ListarSolicitacoesDTO;
 use App\DTOs\ReprocessarSolicitacaoDTO;
+use App\DTOs\ReprocessarSolicitacoesDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\AcaoIdentificacao;
 use App\Enums\EtapaSolicitacao;
@@ -215,6 +216,22 @@ class SolicitacaoReembolsoService
                 solicitacaoId: $solicitacao->id,
                 cicloProcessamento: $solicitacao->ciclo_processamento,
             ));
+        });
+    }
+
+    public function reprocessarEmLote(ReprocessarSolicitacoesDTO $dados): int
+    {
+        $solicitacoes = $dados->solicitacoes;
+
+        // Adquire os bloqueios em ordem consistente para lotes concorrentes.
+        usort($solicitacoes, fn (ReprocessarSolicitacaoDTO $primeira, ReprocessarSolicitacaoDTO $segunda): int => strcmp($primeira->protocolo, $segunda->protocolo));
+
+        return DB::transaction(function () use ($solicitacoes): int {
+            foreach ($solicitacoes as $solicitacao) {
+                $this->reprocessar($solicitacao);
+            }
+
+            return count($solicitacoes);
         });
     }
 

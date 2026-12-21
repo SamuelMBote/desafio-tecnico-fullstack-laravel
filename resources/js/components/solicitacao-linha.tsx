@@ -7,11 +7,18 @@ import type { SolicitacaoResumo } from '@/types';
 import BotaoReprocessarSolicitacao from './botao-reprocessar-solicitacao';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
 
 export default function SolicitacaoLinha({
     solicitacao,
+    selecionada,
+    selecaoDesabilitada,
+    aoSelecionar,
 }: {
     solicitacao: SolicitacaoResumo;
+    selecionada: boolean;
+    selecaoDesabilitada: boolean;
+    aoSelecionar: (selecionada: boolean) => void;
 }) {
     const situacao = situacoes[solicitacao.situacao];
     const rascunho = solicitacao.situacao === 'rascunho';
@@ -20,6 +27,19 @@ export default function SolicitacaoLinha({
 
     return (
         <tr className="transition-colors hover:bg-muted/40">
+            <td className="px-4 py-4">
+                <Checkbox
+                    aria-label={`Selecionar solicitação ${solicitacao.protocolo}`}
+                    checked={selecionada}
+                    disabled={
+                        selecaoDesabilitada || solicitacao.situacao !== 'falha'
+                    }
+                    onCheckedChange={(marcada) =>
+                        aoSelecionar(marcada === true)
+                    }
+                    className="cursor-pointer"
+                />
+            </td>
             <td className="px-5 py-4 font-mono text-xs font-medium">
                 {solicitacao.protocolo}
             </td>

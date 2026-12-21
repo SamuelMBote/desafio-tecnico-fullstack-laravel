@@ -12,10 +12,12 @@ import {
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import AcompanhamentoProcessamento from '@/components/acompanhamento-processamento';
+import BotaoReprocessarSolicitacoes from '@/components/botao-reprocessar-solicitacoes';
 import SeletorData from '@/components/seletor-data';
 import SolicitacaoLinha from '@/components/solicitacao-linha';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -77,7 +79,12 @@ export default function MinhasSolicitacoes({
 }: Props) {
     const { errors } = usePage().props;
     const erroReprocessamento =
-        errors.reprocessamento ?? errors.ciclo_processamento;
+        errors.reprocessamento ??
+        errors.ciclo_processamento ??
+        errors.solicitacoes ??
+        Object.entries(errors).find(([campo]) =>
+            campo.startsWith('solicitacoes.'),
+        )?.[1];
     const erroFiltros =
         errors.protocolo ??
         errors.nome_solicitante ??
@@ -88,6 +95,9 @@ export default function MinhasSolicitacoes({
         errors.limpar_filtros;
     const [filtros, setFiltros] = useState<Filtros>(filtrosAplicados);
     const [consultando, setConsultando] = useState(false);
+    const [selecao, setSelecao] = useState<Record<string, number | undefined>>(
+        {},
+    );
     const {
         pagina_atual: paginaAtual,
         total_paginas: totalPaginas,
@@ -111,8 +121,44 @@ export default function MinhasSolicitacoes({
                 solicitacao.situacao === 'aguardando_processamento' ||
                 solicitacao.situacao === 'processando',
         );
+    const selecionaveis = registros.filter(
+        (solicitacao) => solicitacao.situacao === 'falha',
+    );
+    const selecionadas = selecionaveis.filter(
+        (solicitacao) =>
+            selecao[solicitacao.protocolo] === solicitacao.ciclo_processamento,
+    );
+    const todasSelecionadas =
+        selecionaveis.length > 0 &&
+        selecionadas.length === selecionaveis.length;
+
+    function selecionarSolicitacao(
+        solicitacao: SolicitacaoResumo,
+        marcada: boolean,
+    ) {
+        setSelecao((atual) => ({
+            ...atual,
+            [solicitacao.protocolo]: marcada
+                ? solicitacao.ciclo_processamento
+                : undefined,
+        }));
+    }
+
+    function selecionarTodas(marcadas: boolean) {
+        setSelecao(
+            marcadas
+                ? Object.fromEntries(
+                      selecionaveis.map((solicitacao) => [
+                          solicitacao.protocolo,
+                          solicitacao.ciclo_processamento,
+                      ]),
+                  )
+                : {},
+        );
+    }
 
     function consultar(criterios: Filtros, pagina = 1) {
+        setSelecao({});
         const query = {
             protocolo: criterios.protocolo.trim() || undefined,
             nome_solicitante: criterios.nome_solicitante.trim() || undefined,
@@ -379,10 +425,47 @@ export default function MinhasSolicitacoes({
                         )}
                     </form>
 
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-5">
+                        <p
+                            className="text-sm text-muted-foreground"
+                            aria-live="polite"
+                        >
+                            {selecionadas.length} de {selecionaveis.length} em
+                            falha selecionadas
+                        </p>
+                        <BotaoReprocessarSolicitacoes
+                            solicitacoes={selecionadas}
+                            desabilitado={consultando}
+                            aoConcluir={() => setSelecao({})}
+                        />
+                    </div>
+
                     <div className="overflow-x-auto border-y">
                         <table className="w-full min-w-[1000px] text-left text-sm">
                             <thead className="bg-muted/50 text-xs font-medium text-muted-foreground">
                                 <tr>
+                                    <th scope="col" className="px-4 py-3">
+                                        <Checkbox
+                                            aria-label="Selecionar todas as solicitações em falha desta página"
+                                            checked={
+                                                todasSelecionadas
+                                                    ? true
+                                                    : selecionadas.length > 0
+                                                      ? 'indeterminate'
+                                                      : false
+                                            }
+                                            disabled={
+                                                consultando ||
+                                                selecionaveis.length === 0
+                                            }
+                                            onCheckedChange={(marcadas) =>
+                                                selecionarTodas(
+                                                    marcadas === true,
+                                                )
+                                            }
+                                            className="cursor-pointer"
+                                        />
+                                    </th>
                                     <th scope="col" className="px-5 py-3">
                                         Protocolo
                                     </th>
@@ -423,6 +506,16 @@ export default function MinhasSolicitacoes({
                                     <SolicitacaoLinha
                                         key={solicitacao.id}
                                         solicitacao={solicitacao}
+                                        selecionada={selecionadas.includes(
+                                            solicitacao,
+                                        )}
+                                        selecaoDesabilitada={consultando}
+                                        aoSelecionar={(marcada) =>
+                                            selecionarSolicitacao(
+                                                solicitacao,
+                                                marcada,
+                                            )
+                                        }
                                     />
                                 ))}
                             </tbody>
