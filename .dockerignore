@@ -19,6 +19,7 @@ storage/app/public/*
 storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
+storage/framework/lsp-*.php
 storage/logs/*
 storage/*.key
 storage/pail

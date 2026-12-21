@@ -24,6 +24,10 @@ x-laravel: &laravel
     DB_QUEUE_CONNECTION: pgsql
     DB_QUEUE: reembolsos
     DB_QUEUE_RETRY_AFTER: "90"
+    TELESCOPE_ENABLED: ${TELESCOPE_ENABLED:-true}
+    TELESCOPE_PATH: ${TELESCOPE_PATH:-telescope}
+    TELESCOPE_DRIVER: ${TELESCOPE_DRIVER:-database}
+    TELESCOPE_LOG_LEVEL: ${TELESCOPE_LOG_LEVEL:-info}
     MAIL_MAILER: log
   volumes:
     - app_storage:/var/www/html/storage
