@@ -7,6 +7,7 @@ import {
     CircleX,
     Clock,
 } from 'lucide-react';
+import AcompanhamentoProcessamento from '@/components/acompanhamento-processamento';
 import BotaoReprocessarSolicitacao from '@/components/botao-reprocessar-solicitacao';
 import CampoInformacao from '@/components/campo-informacao';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -124,6 +125,12 @@ export default function DetalhesSolicitacao({
                                         solicitacao.ciclo_processamento
                                     }
                                     retornarAosDetalhes
+                                />
+                            )}
+                            {(aguardando ||
+                                solicitacao.situacao === 'processando') && (
+                                <AcompanhamentoProcessamento
+                                    propriedades={['solicitacao']}
                                 />
                             )}
                         </AlertDescription>

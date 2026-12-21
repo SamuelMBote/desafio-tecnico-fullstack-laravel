@@ -39,6 +39,7 @@ class SolicitacaoReembolsoController extends Controller
     {
         $chaveFiltros = $this->chaveFiltros($request);
         $sessao = $request->session();
+        $acompanhamento = $request->header('X-Acompanhamento-Processamento') === '1';
 
         if ($request->boolean('limpar_filtros')) {
             $sessao->forget($chaveFiltros);
@@ -48,7 +49,7 @@ class SolicitacaoReembolsoController extends Controller
 
         $filtrosSalvos = $sessao->get($chaveFiltros, []);
 
-        if ($request->validated() === [] && $filtrosSalvos !== []) {
+        if (! $acompanhamento && $request->validated() === [] && $filtrosSalvos !== []) {
             $sessao->reflash();
 
             return to_route('dashboard', $filtrosSalvos);
@@ -63,6 +64,7 @@ class SolicitacaoReembolsoController extends Controller
             protocolo: $request->validated('protocolo'),
             nomeSolicitante: $request->validated('nome_solicitante'),
         );
+        $temSolicitacoesEmAndamento = $this->solicitacaoService->temSolicitacoesEmAndamento($dados->usuarioId);
         $paginador = $this->solicitacaoService->listar($dados);
         $parametros = array_filter([
             'protocolo' => $dados->protocolo,
@@ -79,10 +81,13 @@ class SolicitacaoReembolsoController extends Controller
             return to_route('dashboard', [...$parametros, 'pagina' => $paginador->lastPage()]);
         }
 
-        $sessao->put($chaveFiltros, $parametros);
+        if (! $acompanhamento) {
+            $sessao->put($chaveFiltros, $parametros);
+        }
 
         return Inertia::render('dashboard', [
             'mensagemConfirmacao' => $request->session()->get('mensagem_confirmacao'),
+            'temSolicitacoesEmAndamento' => $temSolicitacoesEmAndamento,
             'solicitacoes' => array_map(fn (array $solicitacao): array => [
                 ...$solicitacao,
                 'url' => $solicitacao['situacao'] === SituacaoSolicitacao::RASCUNHO->value

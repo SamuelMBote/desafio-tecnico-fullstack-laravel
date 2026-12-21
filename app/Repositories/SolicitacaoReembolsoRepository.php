@@ -14,6 +14,17 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 class SolicitacaoReembolsoRepository
 {
+    public function temSolicitacoesEmAndamento(int $usuarioId): bool
+    {
+        return SolicitacaoReembolso::query()
+            ->where('usuario_id', $usuarioId)
+            ->whereIn('situacao', [
+                SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO->value,
+                SituacaoSolicitacao::PROCESSANDO->value,
+            ])
+            ->exists();
+    }
+
     public function listarDoUsuario(ListarSolicitacoesDTO $dados): LengthAwarePaginator
     {
         $consulta = SolicitacaoReembolso::query()

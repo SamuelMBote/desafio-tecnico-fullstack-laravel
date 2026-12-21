@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
+import AcompanhamentoProcessamento from '@/components/acompanhamento-processamento';
 import SeletorData from '@/components/seletor-data';
 import SolicitacaoLinha from '@/components/solicitacao-linha';
 import { Alert, AlertTitle } from '@/components/ui/alert';
@@ -55,6 +56,7 @@ const filtrosIniciais: Filtros = {
 };
 type Props = {
     solicitacoes: SolicitacaoResumo[];
+    temSolicitacoesEmAndamento: boolean;
     mensagemConfirmacao?: string | null;
     filtros: Filtros;
     paginacao: {
@@ -68,6 +70,7 @@ type Props = {
 
 export default function MinhasSolicitacoes({
     solicitacoes: registros,
+    temSolicitacoesEmAndamento,
     mensagemConfirmacao,
     filtros: filtrosAplicados,
     paginacao,
@@ -101,6 +104,13 @@ export default function MinhasSolicitacoes({
         filtrosAplicados.situacao !== 'todas' ||
         !!filtrosAplicados.inicio ||
         !!filtrosAplicados.fim;
+    const acompanhando =
+        temSolicitacoesEmAndamento ||
+        registros.some(
+            (solicitacao) =>
+                solicitacao.situacao === 'aguardando_processamento' ||
+                solicitacao.situacao === 'processando',
+        );
 
     function consultar(criterios: Filtros, pagina = 1) {
         const query = {
@@ -181,6 +191,16 @@ export default function MinhasSolicitacoes({
                             {erroReprocessamento}
                         </AlertTitle>
                     </Alert>
+                )}
+
+                {acompanhando && (
+                    <AcompanhamentoProcessamento
+                        propriedades={[
+                            'solicitacoes',
+                            'paginacao',
+                            'temSolicitacoesEmAndamento',
+                        ]}
+                    />
                 )}
 
                 <section

@@ -46,6 +46,11 @@ class SolicitacaoReembolsoService
         return $this->solicitacaoRepository->listarDoUsuario($dados);
     }
 
+    public function temSolicitacoesEmAndamento(int $usuarioId): bool
+    {
+        return $this->solicitacaoRepository->temSolicitacoesEmAndamento($usuarioId);
+    }
+
     public function consultarDetalhes(ConsultarSolicitacaoDTO $dados): array
     {
         $solicitacao = $this->solicitacaoRepository->buscarDoUsuario($dados->usuarioId, $dados->protocolo);
