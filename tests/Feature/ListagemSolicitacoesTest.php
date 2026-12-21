@@ -118,8 +118,60 @@ test('pagina os resultados filtrados em grupos de quinze e preserva os critério
             'primeiro_registro' => 16, 'ultimo_registro' => 16,
         ]));
 
+    $this->get(route('solicitacoes.detalhes', $solicitacoes->first()->protocolo))->assertOk();
+    $this->get(route('dashboard'))
+        ->assertRedirect(route('dashboard', [...$filtros, 'pagina' => 2]));
+
     $this->get(route('dashboard', [...$filtros, 'pagina' => 3]))
         ->assertRedirect(route('dashboard', [...$filtros, 'pagina' => 2]));
+});
+
+test('limpa os filtros da sessão ao solicitar a limpeza ou iniciar uma nova solicitação', function (bool $nova) {
+    $usuario = User::factory()->create();
+    SolicitacaoReembolso::factory()->for($usuario, 'usuario')->create([
+        'situacao' => SituacaoSolicitacao::PROCESSADA,
+    ]);
+    SolicitacaoReembolso::factory()->for($usuario, 'usuario')->create([
+        'situacao' => SituacaoSolicitacao::RASCUNHO,
+    ]);
+    $filtros = ['situacao' => 'processada'];
+    $this->actingAs($usuario)->get(route('dashboard', $filtros))
+        ->assertInertia(fn (Assert $pagina) => $pagina->has('solicitacoes', 1));
+    $this->get(route('profile.edit'))->assertOk();
+    $this->get(route('dashboard'))->assertRedirect(route('dashboard', $filtros));
+
+    if ($nova) {
+        $this->get(route('solicitacoes.nova'))->assertOk();
+    } else {
+        $this->get(route('dashboard', ['limpar_filtros' => true]))->assertRedirect(route('dashboard'));
+    }
+
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $pagina) => $pagina
+        ->has('solicitacoes', 2)
+        ->where('filtros.situacao', 'todas')
+        ->where('paginacao.pagina_atual', 1));
+})->with([
+    'botão Limpar' => false,
+    'nova solicitação' => true,
+]);
+
+test('restaura somente os filtros do titular da sessão e preserva os erros de validação', function () {
+    $usuario = User::factory()->create();
+    $outro = User::factory()->create();
+    $filtros = ['nome_solicitante' => 'Mariana'];
+    $this->actingAs($usuario)->get(route('dashboard', $filtros))->assertOk();
+
+    $this->get(route('dashboard', ['protocolo' => 'abc']))
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHasErrors('protocolo');
+
+    $this->get(route('dashboard'))->assertRedirect(route('dashboard', $filtros));
+    $this->get(route('dashboard', $filtros))->assertInertia(fn (Assert $pagina) => $pagina
+        ->where('filtros.nome_solicitante', 'Mariana')
+        ->where('errors.protocolo', 'Informe um protocolo válido de 26 caracteres.'));
+
+    $this->actingAs($outro)->get(route('dashboard'))->assertInertia(fn (Assert $pagina) => $pagina
+        ->where('filtros.nome_solicitante', ''));
 });
 
 test('encontra o protocolo completo e combina a pesquisa com os outros filtros sem expor solicitações de terceiros', function () {

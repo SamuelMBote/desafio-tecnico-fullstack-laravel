@@ -54,6 +54,7 @@ test('mostra o link de detalhes e os resultados persistidos de uma solicitação
     $this->get($url)->assertOk()->assertInertia(fn (Assert $pagina) => $pagina
         ->component('solicitacoes/detalhes')
         ->where('solicitacao.protocolo', $solicitacao->protocolo)
+        ->where('solicitacao.ciclo_processamento', 1)
         ->where('solicitacao.identificacao.nome_solicitante', 'Maria Oliveira')
         ->where('solicitacao.identificacao.cpf', $solicitacao->cpf)
         ->where('solicitacao.situacao', 'processada')
@@ -78,12 +79,12 @@ test('mostra o link de detalhes e os resultados persistidos de uma solicitação
         ]));
 });
 
-test('impede que outro usuário consulte os detalhes da solicitação', function () {
-    $solicitacao = SolicitacaoReembolso::factory()->create(['situacao' => SituacaoSolicitacao::PROCESSADA]);
+test('impede que outro usuário consulte os detalhes da solicitação', function (SituacaoSolicitacao $situacao) {
+    $solicitacao = SolicitacaoReembolso::factory()->create(['situacao' => $situacao]);
 
     $this->actingAs(User::factory()->create())->get(route('solicitacoes.detalhes', $solicitacao->protocolo))
         ->assertNotFound();
-});
+})->with(SituacaoSolicitacao::cases());
 
 test('exige autenticação para visualizar detalhes', function () {
     $solicitacao = SolicitacaoReembolso::factory()->create(['situacao' => SituacaoSolicitacao::PROCESSADA]);
@@ -91,14 +92,85 @@ test('exige autenticação para visualizar detalhes', function () {
     $this->get(route('solicitacoes.detalhes', $solicitacao->protocolo))->assertRedirect(route('login'));
 });
 
-test('impede a consulta dos resultados antes da conclusão do processamento', function (SituacaoSolicitacao $situacao) {
-    $solicitacao = SolicitacaoReembolso::factory()->create(['situacao' => $situacao]);
+test('permite consultar os dados enviados e a situação enquanto o processamento não está concluído', function (SituacaoSolicitacao $situacao) {
+    $solicitacao = SolicitacaoReembolso::factory()->create([
+        'situacao' => $situacao,
+        'etapa_atual' => EtapaSolicitacao::REVISAO,
+        'ciclo_processamento' => 1,
+        'total_solicitado_centavos' => 60000,
+        'enviada_em' => '2026-12-20 09:00:00',
+    ]);
+    $despesa = Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create([
+        'valor_centavos' => 60000,
+    ]);
+    Despesa::factory()->create();
+    $url = route('solicitacoes.detalhes', $solicitacao->protocolo);
+    $this->actingAs($solicitacao->usuario);
 
-    $this->actingAs($solicitacao->usuario)->get(route('solicitacoes.detalhes', $solicitacao->protocolo))
-        ->assertForbidden();
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $pagina) => $pagina
+        ->where('solicitacoes.0.url', $url)
+        ->where('solicitacoes.0.situacao', $situacao->value)
+        ->where('solicitacoes.0.total_aprovado_centavos', null));
+
+    $this->get($url)->assertOk()->assertInertia(fn (Assert $pagina) => $pagina
+        ->component('solicitacoes/detalhes')
+        ->where('solicitacao.protocolo', $solicitacao->protocolo)
+        ->where('solicitacao.ciclo_processamento', 1)
+        ->where('solicitacao.situacao', $situacao->value)
+        ->where('solicitacao.identificacao.nome_solicitante', $solicitacao->nome_solicitante)
+        ->where('solicitacao.identificacao.cpf', $solicitacao->cpf)
+        ->where('solicitacao.total_solicitado_centavos', 60000)
+        ->where('solicitacao.total_aprovado_centavos', null)
+        ->where('solicitacao.total_reprovado_centavos', null)
+        ->where('solicitacao.quantidade_aprovada', null)
+        ->where('solicitacao.quantidade_reprovada', null)
+        ->where('solicitacao.concluida_em', null)
+        ->has('solicitacao.despesas', 1)
+        ->where('solicitacao.despesas.0.id', $despesa->id)
+        ->where('solicitacao.despesas.0.descricao', $despesa->descricao)
+        ->where('solicitacao.despesas.0.categoria_nome', $despesa->categoria->nome)
+        ->where('solicitacao.despesas.0.valor_centavos', 60000)
+        ->where('solicitacao.despesas.0.resultado', null)
+        ->has('solicitacao.despesas.0.motivos_reprovacao', 0));
 })->with([
-    SituacaoSolicitacao::RASCUNHO,
     SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO,
     SituacaoSolicitacao::PROCESSANDO,
     SituacaoSolicitacao::FALHA,
 ]);
+
+test('impede acessar um rascunho pela consulta de detalhes', function () {
+    $solicitacao = SolicitacaoReembolso::factory()->create(['situacao' => SituacaoSolicitacao::RASCUNHO]);
+    $this->actingAs($solicitacao->usuario)->get(route('solicitacoes.detalhes', $solicitacao->protocolo))
+        ->assertForbidden();
+});
+
+test('omite resultados residuais de uma análise ainda não publicada', function () {
+    $solicitacao = SolicitacaoReembolso::factory()->create([
+        'situacao' => SituacaoSolicitacao::PROCESSANDO,
+        'total_solicitado_centavos' => 60000,
+        'total_reprovado_centavos' => 60000,
+        'total_aprovado_centavos' => 0,
+        'quantidade_reprovada' => 1,
+        'quantidade_aprovada' => 0,
+        'concluida_em' => now(),
+    ]);
+    $despesa = Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create([
+        'valor_centavos' => 60000,
+        'resultado' => ResultadoDespesa::REPROVADA,
+    ]);
+    MotivoReprovacao::factory()->for($despesa)->create();
+    $this->actingAs($solicitacao->usuario);
+
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $pagina) => $pagina
+        ->where('solicitacoes.0.total_aprovado_centavos', null)
+        ->where('solicitacoes.0.concluida_em', null));
+    $this->get(route('solicitacoes.detalhes', $solicitacao->protocolo))
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('solicitacao.total_aprovado_centavos', null)
+            ->where('solicitacao.total_reprovado_centavos', null)
+            ->where('solicitacao.quantidade_aprovada', null)
+            ->where('solicitacao.quantidade_reprovada', null)
+            ->where('solicitacao.concluida_em', null)
+            ->where('solicitacao.despesas.0.resultado', null)
+            ->has('solicitacao.despesas.0.motivos_reprovacao', 0));
+});

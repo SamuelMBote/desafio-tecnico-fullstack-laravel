@@ -40,7 +40,7 @@ test('envia a solicitação pela rota e registra somente um Job real para o prim
             ->where('mensagemConfirmacao', 'Solicitação enviada com sucesso. Aguarde o processamento.')
             ->where('solicitacoes.0.protocolo', $solicitacao->protocolo)
             ->where('solicitacoes.0.situacao', SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO->value)
-            ->where('solicitacoes.0.url', null)
+            ->where('solicitacoes.0.url', route('solicitacoes.detalhes', $solicitacao->protocolo))
         );
 
     $this->post($url)

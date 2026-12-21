@@ -55,6 +55,64 @@ function criarSolicitacaoEmFalhaParaReprocessar(): SolicitacaoReembolso
     return $solicitacao;
 }
 
+test('reprocessa pelos detalhes e permanece na solicitação com o novo ciclo e a situação atualizada', function () {
+    $solicitacao = criarSolicitacaoEmFalhaParaReprocessar();
+    $urlDetalhes = route('solicitacoes.detalhes', $solicitacao->protocolo);
+    $urlListagem = route('dashboard', ['situacao' => 'falha']);
+    $mensagem = 'Solicitação reenviada com sucesso. Aguarde o processamento.';
+    $this->actingAs($solicitacao->usuario)->get($urlListagem)->assertOk();
+    $this->get($urlDetalhes)->assertOk();
+
+    $this->from($urlDetalhes)->post(route('solicitacoes.reprocessar', $solicitacao->protocolo), [
+        'ciclo_processamento' => 1,
+        'retornar_aos_detalhes' => true,
+    ])->assertRedirect($urlDetalhes)
+        ->assertSessionHas('mensagem_confirmacao', $mensagem);
+
+    $this->get($urlDetalhes)->assertInertia(fn (Assert $pagina) => $pagina
+        ->component('solicitacoes/detalhes')
+        ->where('solicitacao.protocolo', $solicitacao->protocolo)
+        ->where('solicitacao.situacao', 'aguardando_processamento')
+        ->where('solicitacao.ciclo_processamento', 2)
+        ->where('mensagemConfirmacao', $mensagem));
+
+    $this->get(route('dashboard'))->assertRedirect($urlListagem);
+});
+
+test('mantém os filtros e a mensagem de confirmação ao reprocessar e ajusta a página quando o registro sai do resultado', function () {
+    $solicitacao = criarSolicitacaoEmFalhaParaReprocessar();
+    $solicitacao->forceFill([
+        'nome_solicitante' => 'Mariana Souza',
+        'created_at' => '2026-12-19 09:00:00',
+    ])->save();
+    SolicitacaoReembolso::factory()->count(15)->for($solicitacao->usuario, 'usuario')->create([
+        'nome_solicitante' => 'Mariana Souza',
+        'situacao' => SituacaoSolicitacao::FALHA,
+        'created_at' => '2026-12-20 09:00:00',
+    ]);
+    $filtros = ['nome_solicitante' => 'souza', 'situacao' => 'falha', 'inicio' => '2026-12-19', 'fim' => '2026-12-20'];
+    $urlFiltrada = route('dashboard', [...$filtros, 'pagina' => 2]);
+    $urlAjustada = route('dashboard', [...$filtros, 'pagina' => 1]);
+    $mensagem = 'Solicitação reenviada com sucesso. Aguarde o processamento.';
+
+    $this->actingAs($solicitacao->usuario)->get($urlFiltrada)
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('solicitacoes.0.protocolo', $solicitacao->protocolo)
+            ->where('paginacao.pagina_atual', 2));
+
+    $this->from($urlFiltrada)->post(route('solicitacoes.reprocessar', $solicitacao->protocolo), [
+        'ciclo_processamento' => 1,
+    ])->assertRedirect(route('dashboard'));
+
+    $this->get(route('dashboard'))->assertRedirect($urlFiltrada);
+    $this->get($urlFiltrada)->assertRedirect($urlAjustada);
+    $this->get($urlAjustada)->assertInertia(fn (Assert $pagina) => $pagina
+        ->where('filtros', ['protocolo' => '', ...$filtros])
+        ->where('paginacao.pagina_atual', 1)
+        ->where('paginacao.total_registros', 15)
+        ->where('mensagemConfirmacao', $mensagem));
+});
+
 test('reprocessa pelo endpoint e conclui um novo ciclo pela fila real preservando os dados enviados e o histórico', function () {
     $this->travelTo(Carbon::parse('2026-12-20 09:00:00', config('app.timezone')));
     $solicitacao = criarSolicitacaoEmFalhaParaReprocessar();
