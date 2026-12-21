@@ -53,7 +53,7 @@ function criarSolicitacaoEmFalhaParaReprocessar(array $atributos = []): Solicita
         ]);
     }
 
-    return $solicitacao;
+    return $solicitacao->refresh();
 }
 
 test('reprocessa pelos detalhes e permanece na solicitação com o novo ciclo e a situação atualizada', function () {
@@ -464,6 +464,7 @@ test('valida a estrutura da seleção antes de iniciar o reprocessamento em lote
 ]);
 
 test('reverte todos os novos ciclos quando o segundo Job do lote falha ao entrar na fila', function () {
+    config(['logging.default' => 'null']);
     $primeira = criarSolicitacaoEmFalhaParaReprocessar();
     $segunda = criarSolicitacaoEmFalhaParaReprocessar(['usuario_id' => $primeira->usuario_id]);
     $quantidadeJobs = DB::table('jobs')->count();

@@ -26,7 +26,7 @@ function dadosDespesa(CategoriaDespesa $categoria, array $alteracoes = []): arra
     ], $alteracoes);
 }
 
-test('navega pelas três etapas validando alterações e recuperando os dados persistidos', function () {
+test('navega pelas três etapas e retoma os dados persistidos após sair e entrar novamente', function () {
     Queue::fake();
     $usuario = User::factory()->create();
     $categoria = CategoriaDespesa::factory()->create();
@@ -100,6 +100,17 @@ test('navega pelas três etapas validando alterações e recuperando os dados pe
         'acao' => 'revisar',
         'departamento' => 'Comercial',
     ])->assertRedirect($rotaRevisao);
+
+    $this->post(route('logout'))->assertRedirect(route('home'));
+    $this->assertGuest();
+    $this->get(route('solicitacoes.continuar', $protocolo))->assertRedirect(route('login'));
+
+    $this->post(route('login.store'), [
+        'email' => $usuario->email,
+        'password' => 'password',
+    ])->assertRedirect();
+    $this->assertAuthenticatedAs($usuario);
+    $this->get(route('solicitacoes.continuar', $protocolo))->assertRedirect($rotaRevisao);
 
     $this->get($rotaRevisao)
         ->assertInertia(fn (Assert $pagina) => $pagina
@@ -357,6 +368,7 @@ test('rejeita dados estruturalmente inválidos mesmo ao salvar rascunho', functi
 })->with([
     'valor zero' => [['valor_centavos' => 0], 'valor_centavos'],
     'valor negativo' => [['valor_centavos' => -1], 'valor_centavos'],
+    'valor em texto' => [['valor_centavos' => 'invalido'], 'valor_centavos'],
     'valor fracionado em centavos' => [['valor_centavos' => 0.5], 'valor_centavos'],
     'valor fora do limite' => [['valor_centavos' => 1000000000000], 'valor_centavos'],
     'data inválida' => [['data_despesa' => '2026-02-30'], 'data_despesa'],
