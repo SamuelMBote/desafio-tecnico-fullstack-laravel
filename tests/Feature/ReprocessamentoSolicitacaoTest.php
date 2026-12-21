@@ -24,7 +24,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 pest()->use(DatabaseTransactions::class);
 
-function criarSolicitacaoEmFalhaParaReprocessar(): SolicitacaoReembolso
+function criarSolicitacaoEmFalhaParaReprocessar(array $atributos = []): SolicitacaoReembolso
 {
     $solicitacao = SolicitacaoReembolso::factory()->create([
         'situacao' => SituacaoSolicitacao::FALHA,
@@ -33,6 +33,7 @@ function criarSolicitacaoEmFalhaParaReprocessar(): SolicitacaoReembolso
         'enviada_em' => '2026-12-18 12:00:00',
         'cpf' => '52998224725',
         'total_solicitado_centavos' => 1000,
+        ...$atributos,
     ]);
     Despesa::factory()->for($solicitacao, 'solicitacaoReembolso')->create([
         'valor_centavos' => 1000,
@@ -339,4 +340,149 @@ test('reverte a criação do novo ciclo quando o registro do Job falha', functio
     expect($despesa->fresh()->resultado)->toBe(ResultadoDespesa::REPROVADA);
     $this->assertModelExists($motivo);
     expect($solicitacao->tentativasProcessamento()->count())->toBe(3);
+});
+
+test('reprocessa as solicitações selecionadas em lote, preservando os filtros e o histórico', function () {
+    $primeira = criarSolicitacaoEmFalhaParaReprocessar();
+    $segunda = criarSolicitacaoEmFalhaParaReprocessar(['usuario_id' => $primeira->usuario_id]);
+    $naoSelecionada = criarSolicitacaoEmFalhaParaReprocessar(['usuario_id' => $primeira->usuario_id]);
+    $ultimoJobId = DB::table('jobs')->max('id') ?? 0;
+    $mensagem = '2 solicitações reenviadas com sucesso. Aguarde o processamento.';
+    $urlFiltrada = route('dashboard', ['situacao' => 'falha']);
+    $this->actingAs($primeira->usuario)->get($urlFiltrada)->assertOk();
+
+    $dados = ['solicitacoes' => [
+        ['protocolo' => $primeira->protocolo, 'ciclo_processamento' => 1],
+        ['protocolo' => $segunda->protocolo, 'ciclo_processamento' => 1],
+    ]];
+    $this->from($urlFiltrada)->post(route('solicitacoes.reprocessar-em-lote'), $dados)
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('mensagem_confirmacao', $mensagem);
+
+    foreach ([$primeira, $segunda] as $solicitacao) {
+        $this->assertDatabaseHas('solicitacoes_reembolso', [
+            'id' => $solicitacao->id,
+            'situacao' => SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO->value,
+            'ciclo_processamento' => 2,
+            'total_solicitado_centavos' => 1000,
+        ]);
+        expect($solicitacao->tentativasProcessamento()->where('ciclo', 1)->count())->toBe(3);
+    }
+    expect($naoSelecionada->fresh()->situacao)->toBe(SituacaoSolicitacao::FALHA);
+
+    $jobs = DB::table('jobs')->where('id', '>', $ultimoJobId)->get();
+    expect($jobs)->toHaveCount(2);
+    $ids = $jobs->map(function (object $registro): int {
+        expect($registro->queue)->toBe('reembolsos');
+        $payload = json_decode($registro->payload, true, flags: JSON_THROW_ON_ERROR);
+        $job = unserialize($payload['data']['command'], ['allowed_classes' => [ProcessarSolicitacaoReembolso::class]]);
+        expect($job->cicloProcessamento)->toBe(2);
+
+        return $job->solicitacaoId;
+    })->sort()->values()->all();
+    expect($ids)->toBe([$primeira->id, $segunda->id]);
+
+    $this->get(route('dashboard'))->assertRedirect($urlFiltrada);
+    $this->get($urlFiltrada)->assertInertia(fn (Assert $pagina) => $pagina
+        ->where('filtros.situacao', 'falha')
+        ->has('solicitacoes', 1)
+        ->where('solicitacoes.0.protocolo', $naoSelecionada->protocolo)
+        ->where('mensagemConfirmacao', $mensagem)
+        ->where('temSolicitacoesEmAndamento', true));
+
+    $this->post(route('solicitacoes.reprocessar-em-lote'), $dados)->assertSessionHasErrors('reprocessamento');
+    expect(DB::table('jobs')->where('id', '>', $ultimoJobId)->count())->toBe(2);
+});
+
+test('reverte o lote inteiro se uma das solicitações não estiver em falha no ciclo esperado', function (SituacaoSolicitacao $situacao, int $cicloEsperado) {
+    $protocolos = [strtolower((string) Str::ulid()), strtolower((string) Str::ulid())];
+    sort($protocolos);
+    $primeira = criarSolicitacaoEmFalhaParaReprocessar(['protocolo' => $protocolos[0]]);
+    $segunda = criarSolicitacaoEmFalhaParaReprocessar([
+        'protocolo' => $protocolos[1],
+        'usuario_id' => $primeira->usuario_id,
+        'situacao' => $situacao,
+    ]);
+    $quantidadeJobs = DB::table('jobs')->count();
+
+    $this->actingAs($primeira->usuario)->post(route('solicitacoes.reprocessar-em-lote'), [
+        'solicitacoes' => [
+            ['protocolo' => $primeira->protocolo, 'ciclo_processamento' => 1],
+            ['protocolo' => $segunda->protocolo, 'ciclo_processamento' => $cicloEsperado],
+        ],
+    ])->assertSessionHasErrors('reprocessamento');
+
+    $this->assertDatabaseCount('jobs', $quantidadeJobs);
+    expect($primeira->fresh()->getAttributes())->toBe($primeira->getAttributes());
+    expect($segunda->fresh()->getAttributes())->toBe($segunda->getAttributes());
+})->with([
+    'solicitação processada' => [SituacaoSolicitacao::PROCESSADA, 1],
+    'ciclo desatualizado' => [SituacaoSolicitacao::FALHA, 2],
+]);
+
+test('restringe o lote a solicitações do usuário autenticado', function () {
+    $protocolos = [strtolower((string) Str::ulid()), strtolower((string) Str::ulid())];
+    sort($protocolos);
+    $primeira = criarSolicitacaoEmFalhaParaReprocessar(['protocolo' => $protocolos[0]]);
+    $alheia = criarSolicitacaoEmFalhaParaReprocessar(['protocolo' => $protocolos[1]]);
+    $quantidadeJobs = DB::table('jobs')->count();
+    $dados = ['solicitacoes' => [
+        ['protocolo' => $primeira->protocolo, 'ciclo_processamento' => 1],
+        ['protocolo' => $alheia->protocolo, 'ciclo_processamento' => 1],
+    ]];
+
+    $this->post(route('solicitacoes.reprocessar-em-lote'), $dados)->assertRedirect(route('login'));
+    $this->actingAs($primeira->usuario)->post(route('solicitacoes.reprocessar-em-lote'), $dados)->assertNotFound();
+
+    $this->assertDatabaseCount('jobs', $quantidadeJobs);
+    expect($primeira->fresh()->getAttributes())->toBe($primeira->getAttributes());
+    expect($alheia->fresh()->getAttributes())->toBe($alheia->getAttributes());
+});
+
+test('valida a estrutura da seleção antes de iniciar o reprocessamento em lote', function (Closure $gerarDados, string $campo) {
+    $solicitacao = criarSolicitacaoEmFalhaParaReprocessar();
+    $quantidadeJobs = DB::table('jobs')->count();
+
+    $this->actingAs($solicitacao->usuario)->post(route('solicitacoes.reprocessar-em-lote'), [
+        'solicitacoes' => $gerarDados($solicitacao->protocolo),
+    ])->assertSessionHasErrors($campo);
+
+    $this->assertDatabaseCount('jobs', $quantidadeJobs);
+    expect($solicitacao->fresh()->getAttributes())->toBe($solicitacao->getAttributes());
+})->with([
+    'seleção vazia' => [fn () => [], 'solicitacoes'],
+    'formato inválido' => [fn () => 'invalido', 'solicitacoes'],
+    'lista associativa' => [fn ($protocolo) => ['item' => ['protocolo' => $protocolo, 'ciclo_processamento' => 1]], 'solicitacoes'],
+    'protocolo inválido' => [fn () => [['protocolo' => 'invalido', 'ciclo_processamento' => 1]], 'solicitacoes.0.protocolo'],
+    'ciclo inválido' => [fn ($protocolo) => [['protocolo' => $protocolo, 'ciclo_processamento' => 0]], 'solicitacoes.0.ciclo_processamento'],
+    'protocolo duplicado' => [fn ($protocolo) => [
+        ['protocolo' => $protocolo, 'ciclo_processamento' => 1],
+        ['protocolo' => strtoupper($protocolo), 'ciclo_processamento' => 1],
+    ], 'solicitacoes.1.protocolo'],
+    'campo inesperado' => [fn ($protocolo) => [['protocolo' => $protocolo, 'ciclo_processamento' => 1, 'usuario_id' => 123]], 'solicitacoes.0'],
+    'mais de 15 itens' => [fn () => array_map(fn () => ['protocolo' => (string) Str::ulid(), 'ciclo_processamento' => 1], range(1, 16)), 'solicitacoes'],
+]);
+
+test('reverte todos os novos ciclos quando o segundo Job do lote falha ao entrar na fila', function () {
+    $primeira = criarSolicitacaoEmFalhaParaReprocessar();
+    $segunda = criarSolicitacaoEmFalhaParaReprocessar(['usuario_id' => $primeira->usuario_id]);
+    $quantidadeJobs = DB::table('jobs')->count();
+    $enfileirados = 0;
+    Event::listen(JobQueued::class, function (JobQueued $evento) use (&$enfileirados): void {
+        if ($evento->job instanceof ProcessarSolicitacaoReembolso && ++$enfileirados === 2) {
+            throw new RuntimeException('Falha ao enfileirar a segunda solicitação.');
+        }
+    });
+
+    $this->actingAs($primeira->usuario)->post(route('solicitacoes.reprocessar-em-lote'), [
+        'solicitacoes' => [
+            ['protocolo' => $primeira->protocolo, 'ciclo_processamento' => 1],
+            ['protocolo' => $segunda->protocolo, 'ciclo_processamento' => 1],
+        ],
+    ])->assertServerError();
+
+    expect($enfileirados)->toBe(2);
+    $this->assertDatabaseCount('jobs', $quantidadeJobs);
+    expect($primeira->fresh()->getAttributes())->toBe($primeira->getAttributes());
+    expect($segunda->fresh()->getAttributes())->toBe($segunda->getAttributes());
 });
