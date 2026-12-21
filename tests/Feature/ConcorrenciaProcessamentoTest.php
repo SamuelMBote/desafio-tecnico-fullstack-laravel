@@ -48,8 +48,8 @@ final class CenarioConcorrenciaReembolso
             'cpf' => '52998224725',
             'situacao' => $situacao,
             'etapa_atual' => EtapaSolicitacao::REVISAO,
-            'ciclo_processamento' => 1,
-            'enviada_em' => now()->subDay(),
+            'ciclo_processamento' => $situacao === SituacaoSolicitacao::RASCUNHO ? 0 : 1,
+            'enviada_em' => $situacao === SituacaoSolicitacao::RASCUNHO ? null : now()->subDay(),
             'total_solicitado_centavos' => 100001,
         ]);
 
@@ -115,13 +115,36 @@ final class CenarioConcorrenciaReembolso
             PHP, [$this->fila]);
     }
 
-    public function iniciarReprocessamento(string $nome, SolicitacaoReembolso $solicitacao): Process
+    /**
+     * @param  array<string, array{rota: string, dados: array}>  $pedidos
+     * @return array<string, array{status: int, erros: array, mensagem: ?string}>
+     */
+    public function executarRequisicoesConcorrentes(SolicitacaoReembolso $solicitacao, array $pedidos): array
+    {
+        $this->bloquear('solicitacoes_reembolso', $solicitacao->id);
+        $processos = [];
+
+        foreach ($pedidos as $nome => $pedido) {
+            $processos[$nome] = $this->iniciarRequisicao($nome, $solicitacao, $pedido['rota'], $pedido['dados']);
+            $this->aguardarBloqueio($nome, $processos[$nome]);
+        }
+
+        $this->liberarBloqueio();
+
+        return array_map(fn (Process $processo): array => json_decode(
+            $this->aguardarConclusao($processo), true, flags: JSON_THROW_ON_ERROR,
+        ), $processos);
+    }
+
+    private function iniciarRequisicao(string $nome, SolicitacaoReembolso $solicitacao, string $rota, array $dados): Process
     {
         return $this->iniciarProcesso($nome, <<<'PHP'
             $fila = $argv[2];
             $usuarioId = (int) $argv[3];
             $solicitacaoId = (int) $argv[4];
             $protocolo = $argv[5];
+            $rota = $argv[6];
+            $dados = json_decode($argv[7], true, flags: JSON_THROW_ON_ERROR);
 
             Illuminate\Support\Facades\Auth::guard('web')->setUser(
                 App\Models\User::findOrFail($usuarioId)
@@ -142,9 +165,9 @@ final class CenarioConcorrenciaReembolso
 
             $http = $app->make(Illuminate\Contracts\Http\Kernel::class);
             $request = Illuminate\Http\Request::create(
-                '/solicitacoes/'.$protocolo.'/reprocessar',
+                route($rota, $protocolo, false),
                 'POST',
-                ['ciclo_processamento' => 1],
+                $dados,
                 [],
                 [],
                 ['HTTP_ACCEPT' => 'application/json'],
@@ -154,12 +177,15 @@ final class CenarioConcorrenciaReembolso
             echo json_encode([
                 'status' => $resposta->getStatusCode(),
                 'erros' => json_decode($resposta->getContent(), true)['errors'] ?? [],
+                'mensagem' => $request->session()->get('mensagem_confirmacao'),
             ], JSON_THROW_ON_ERROR);
             PHP, [
             $this->fila,
             (string) $solicitacao->usuario_id,
             (string) $solicitacao->id,
             $solicitacao->protocolo,
+            $rota,
+            json_encode($dados, JSON_THROW_ON_ERROR),
         ]);
     }
 
@@ -261,13 +287,13 @@ final class CenarioConcorrenciaReembolso
     }
 }
 
-function verificarResultadoDaAnaliseConcorrente(SolicitacaoReembolso $solicitacao, int $ciclo): void
+function verificarResultadoDaAnaliseConcorrente(SolicitacaoReembolso $solicitacao, int $ciclo, int $valorAprovado = 15000): void
 {
     $solicitacao->refresh();
     expect($solicitacao->situacao)->toBe(SituacaoSolicitacao::PROCESSADA);
     expect($solicitacao->ciclo_processamento)->toBe($ciclo);
-    expect($solicitacao->total_solicitado_centavos)->toBe(100001);
-    expect($solicitacao->total_aprovado_centavos)->toBe(15000);
+    expect($solicitacao->total_solicitado_centavos)->toBe(85001 + $valorAprovado);
+    expect($solicitacao->total_aprovado_centavos)->toBe($valorAprovado);
     expect($solicitacao->total_reprovado_centavos)->toBe(85001);
     expect($solicitacao->quantidade_aprovada)->toBe(1);
     expect($solicitacao->quantidade_reprovada)->toBe(2);
@@ -284,6 +310,115 @@ function verificarResultadoDaAnaliseConcorrente(SolicitacaoReembolso $solicitaca
     expect($despesas[1]->motivosReprovacao()->sole()->codigo)->toBe('comprovante_duplicado');
     expect($despesas[2]->motivosReprovacao()->count())->toBe(0);
 }
+
+test('duas confirmações concorrentes do mesmo rascunho enfileiram um único Job e iniciam um único ciclo', function () {
+    $cenario = new CenarioConcorrenciaReembolso;
+
+    try {
+        $solicitacao = $cenario->criarSolicitacao(SituacaoSolicitacao::RASCUNHO);
+
+        $respostas = $cenario->executarRequisicoesConcorrentes($solicitacao, [
+            'envio-a' => ['rota' => 'solicitacoes.confirmar', 'dados' => []],
+            'envio-b' => ['rota' => 'solicitacoes.confirmar', 'dados' => []],
+        ]);
+
+        expect(array_column($respostas, 'status'))->toBe([302, 302]);
+        $mensagens = array_column($respostas, 'mensagem');
+        expect($mensagens)->toContain('Solicitação enviada com sucesso. Aguarde o processamento.', 'Esta solicitação já foi enviada.');
+        $solicitacao->refresh();
+        expect($solicitacao->situacao)->toBe(SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO);
+        expect($solicitacao->ciclo_processamento)->toBe(1);
+        expect($solicitacao->enviada_em)->not->toBeNull();
+        expect($solicitacao->total_solicitado_centavos)->toBe(100001);
+        expect($solicitacao->tentativasProcessamento()->count())->toBe(0);
+        expect(DB::table('jobs')->where('queue', $cenario->fila)->count())->toBe(1);
+
+        $cenario->aguardarConclusao($cenario->iniciarWorker('envio-worker'));
+
+        verificarResultadoDaAnaliseConcorrente($solicitacao, 1);
+        expect($solicitacao->tentativasProcessamento()->sole()->situacao)->toBe(SituacaoTentativa::SUCESSO);
+        $this->assertDatabaseMissing('jobs', ['queue' => $cenario->fila]);
+    } finally {
+        $cenario->limpar();
+    }
+});
+
+test('a confirmação concorrente com a edição de despesas processa integralmente a versão confirmada', function (bool $editarPrimeiro) {
+    $cenario = new CenarioConcorrenciaReembolso;
+
+    try {
+        $solicitacao = $cenario->criarSolicitacao(SituacaoSolicitacao::RASCUNHO);
+        $despesas = $solicitacao->despesas()->orderBy('id')->get();
+        $ultimaDespesa = $despesas->last();
+        $itensEditados = $despesas->map(fn (Despesa $despesa): array => [
+            ...$despesa->only(['id', 'categoria_id', 'descricao', 'numero_comprovante', 'observacoes']),
+            'data_despesa' => $despesa->data_despesa->toDateString(),
+            'valor_centavos' => $despesa->id === $ultimaDespesa->id ? 20000 : $despesa->valor_centavos,
+        ])->all();
+        $pedidos = [
+            'edicao' => ['rota' => 'solicitacoes.salvar-despesas', 'dados' => ['acao' => 'avancar', 'despesas' => $itensEditados]],
+            'confirmacao' => ['rota' => 'solicitacoes.confirmar', 'dados' => []],
+        ];
+
+        $respostas = $cenario->executarRequisicoesConcorrentes($solicitacao, $editarPrimeiro ? $pedidos : array_reverse($pedidos, true));
+
+        expect($respostas['confirmacao']['status'])->toBe(302);
+        expect($respostas['edicao']['status'])->toBe($editarPrimeiro ? 302 : 403);
+        $valorAprovado = $editarPrimeiro ? 20000 : 15000;
+        $solicitacao->refresh();
+        expect($solicitacao->situacao)->toBe(SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO);
+        expect($solicitacao->ciclo_processamento)->toBe(1);
+        expect($solicitacao->total_solicitado_centavos)->toBe($editarPrimeiro ? 105001 : 100001);
+        expect($ultimaDespesa->fresh()->valor_centavos)->toBe($valorAprovado);
+        expect(DB::table('jobs')->where('queue', $cenario->fila)->count())->toBe(1);
+
+        $cenario->aguardarConclusao($cenario->iniciarWorker('despesas'));
+
+        verificarResultadoDaAnaliseConcorrente($solicitacao, 1, $valorAprovado);
+        expect($solicitacao->tentativasProcessamento()->sole()->situacao)->toBe(SituacaoTentativa::SUCESSO);
+        $this->assertDatabaseMissing('jobs', ['queue' => $cenario->fila]);
+    } finally {
+        $cenario->limpar();
+    }
+})->with([
+    'edição antes da confirmação' => [true],
+    'confirmação antes da edição' => [false],
+]);
+
+test('a confirmação concorrente com a edição da identificação preserva os dados da versão enviada', function (bool $editarPrimeiro) {
+    $cenario = new CenarioConcorrenciaReembolso;
+
+    try {
+        $solicitacao = $cenario->criarSolicitacao(SituacaoSolicitacao::RASCUNHO);
+        $departamentoOriginal = $solicitacao->departamento;
+        $identificacaoEditada = [
+            ...$solicitacao->only(['nome_solicitante', 'cpf', 'email', 'justificativa']),
+            'departamento' => 'Departamento atualizado',
+            'acao' => 'revisar',
+        ];
+        $pedidos = [
+            'edicao' => ['rota' => 'solicitacoes.salvar-identificacao', 'dados' => $identificacaoEditada],
+            'confirmacao' => ['rota' => 'solicitacoes.confirmar', 'dados' => []],
+        ];
+
+        $respostas = $cenario->executarRequisicoesConcorrentes($solicitacao, $editarPrimeiro ? $pedidos : array_reverse($pedidos, true));
+
+        expect($respostas['confirmacao']['status'])->toBe(302);
+        expect($respostas['edicao']['status'])->toBe($editarPrimeiro ? 302 : 403);
+        $solicitacao->refresh();
+        expect($solicitacao->situacao)->toBe(SituacaoSolicitacao::AGUARDANDO_PROCESSAMENTO);
+        expect($solicitacao->ciclo_processamento)->toBe(1);
+        expect($solicitacao->etapa_atual)->toBe(EtapaSolicitacao::REVISAO);
+        expect($solicitacao->departamento)->toBe($editarPrimeiro ? 'Departamento atualizado' : $departamentoOriginal);
+        expect($solicitacao->total_solicitado_centavos)->toBe(100001);
+        expect(DB::table('jobs')->where('queue', $cenario->fila)->count())->toBe(1);
+    } finally {
+        $cenario->limpar();
+    }
+})->with([
+    'edição antes da confirmação' => [true],
+    'confirmação antes da edição' => [false],
+]);
 
 test('dois workers concorrentes publicam um único resultado e uma única tentativa bem-sucedida', function () {
     $cenario = new CenarioConcorrenciaReembolso;
@@ -398,17 +533,10 @@ test('dois pedidos concorrentes de reprocessamento iniciam um único ciclo e uma
         $historico = $solicitacao->tentativasProcessamento()->orderBy('id')->get()->map->getAttributes()->all();
         $cenario->enfileirar($solicitacao->id, 1);
 
-        $cenario->bloquear('solicitacoes_reembolso', $solicitacao->id);
-        $primeiro = $cenario->iniciarReprocessamento('pedido-a', $solicitacao);
-        $segundo = $cenario->iniciarReprocessamento('pedido-b', $solicitacao);
-        $cenario->aguardarBloqueio('pedido-a', $primeiro);
-        $cenario->aguardarBloqueio('pedido-b', $segundo);
-
-        $cenario->liberarBloqueio();
-        $respostas = [
-            json_decode($cenario->aguardarConclusao($primeiro), true, flags: JSON_THROW_ON_ERROR),
-            json_decode($cenario->aguardarConclusao($segundo), true, flags: JSON_THROW_ON_ERROR),
-        ];
+        $respostas = $cenario->executarRequisicoesConcorrentes($solicitacao, [
+            'pedido-a' => ['rota' => 'solicitacoes.reprocessar', 'dados' => ['ciclo_processamento' => 1]],
+            'pedido-b' => ['rota' => 'solicitacoes.reprocessar', 'dados' => ['ciclo_processamento' => 1]],
+        ]);
         $status = array_column($respostas, 'status');
         sort($status);
         expect($status)->toBe([302, 422]);
