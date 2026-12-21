@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\DTOs\ConfirmarSolicitacaoDTO;
 use App\DTOs\ConsultarRascunhoDTO;
+use App\DTOs\ConsultarSolicitacaoDTO;
 use App\DTOs\DespesaDTO;
+use App\DTOs\ListarSolicitacoesDTO;
 use App\DTOs\ReprocessarSolicitacaoDTO;
 use App\DTOs\SalvarDespesasDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
@@ -13,6 +15,7 @@ use App\Enums\AcaoIdentificacao;
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
 use App\Http\Requests\ConfirmarSolicitacaoRequest;
+use App\Http\Requests\ListarSolicitacoesRequest;
 use App\Http\Requests\ReprocessarSolicitacaoRequest;
 use App\Http\Requests\SalvarDespesasRequest;
 use App\Http\Requests\SalvarIdentificacaoRequest;
@@ -32,16 +35,58 @@ class SolicitacaoReembolsoController extends Controller
         private readonly DespesaService $despesaService,
     ) {}
 
-    public function listar(Request $request): Response
+    public function listar(ListarSolicitacoesRequest $request): Response|RedirectResponse
     {
+        $dados = new ListarSolicitacoesDTO(
+            usuarioId: $request->user()->id,
+            situacao: SituacaoSolicitacao::tryFrom($request->validated('situacao') ?? ''),
+            inicio: $request->validated('inicio'),
+            fim: $request->validated('fim'),
+            pagina: (int) ($request->validated('pagina') ?? 1),
+        );
+        $paginador = $this->solicitacaoService->listar($dados);
+
+        if ($paginador->currentPage() > $paginador->lastPage()) {
+            return to_route('dashboard', array_filter([
+                'situacao' => $dados->situacao?->value,
+                'inicio' => $dados->inicio,
+                'fim' => $dados->fim,
+                'pagina' => $paginador->lastPage(),
+            ], fn ($valor) => $valor !== null));
+        }
+
         return Inertia::render('dashboard', [
             'mensagemConfirmacao' => $request->session()->get('mensagem_confirmacao'),
             'solicitacoes' => array_map(fn (array $solicitacao): array => [
                 ...$solicitacao,
-                'url' => $solicitacao['situacao'] === SituacaoSolicitacao::RASCUNHO->value
-                    ? route('solicitacoes.continuar', $solicitacao['protocolo'])
-                    : null,
-            ], $this->solicitacaoService->listar($request->user()->id)),
+                'url' => match ($solicitacao['situacao']) {
+                    SituacaoSolicitacao::RASCUNHO->value => route('solicitacoes.continuar', $solicitacao['protocolo']),
+                    SituacaoSolicitacao::PROCESSADA->value => route('solicitacoes.detalhes', $solicitacao['protocolo']),
+                    default => null,
+                },
+            ], $paginador->items()),
+            'filtros' => [
+                'situacao' => $dados->situacao?->value ?? 'todas',
+                'inicio' => $dados->inicio ?? '',
+                'fim' => $dados->fim ?? '',
+            ],
+            'paginacao' => [
+                'pagina_atual' => $paginador->currentPage(),
+                'total_paginas' => $paginador->lastPage(),
+                'total_registros' => $paginador->total(),
+                'primeiro_registro' => $paginador->firstItem() ?? 0,
+                'ultimo_registro' => $paginador->lastItem() ?? 0,
+            ],
+        ]);
+    }
+
+    public function detalhes(Request $request, string $solicitacao): Response
+    {
+        return Inertia::render('solicitacoes/detalhes', [
+            'solicitacao' => $this->solicitacaoService->consultarDetalhes(new ConsultarSolicitacaoDTO(
+                usuarioId: $request->user()->id,
+                protocolo: strtolower($solicitacao),
+            )),
         ]);
     }
 

@@ -2,31 +2,52 @@
 
 namespace App\Repositories;
 
+use App\DTOs\ListarSolicitacoesDTO;
 use App\DTOs\ResultadoConsolidadoDTO;
 use App\DTOs\SalvarIdentificacaoDTO;
 use App\Enums\EtapaSolicitacao;
 use App\Enums\SituacaoSolicitacao;
 use App\Models\SolicitacaoReembolso;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class SolicitacaoReembolsoRepository
 {
-    public function listarDoUsuario(int $usuarioId): array
+    public function listarDoUsuario(ListarSolicitacoesDTO $dados): LengthAwarePaginator
     {
-        return SolicitacaoReembolso::query()
-            ->where('usuario_id', $usuarioId)
+        $consulta = SolicitacaoReembolso::query()
+            ->where('usuario_id', $dados->usuarioId);
+
+        if ($dados->situacao !== null) {
+            $consulta->where('situacao', $dados->situacao->value);
+        }
+
+        if ($dados->inicio !== null) {
+            $consulta->where('created_at', '>=', CarbonImmutable::parse($dados->inicio)->startOfDay());
+        }
+
+        if ($dados->fim !== null) {
+            $consulta->where('created_at', '<', CarbonImmutable::parse($dados->fim)->addDay()->startOfDay());
+        }
+
+        return $consulta
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->get(['id', 'protocolo', 'situacao', 'ciclo_processamento', 'total_solicitado_centavos', 'created_at', 'concluida_em'])
-            ->map(fn (SolicitacaoReembolso $solicitacao): array => [
+            ->paginate(15, [
+                'id', 'protocolo', 'nome_solicitante', 'situacao', 'ciclo_processamento',
+                'total_solicitado_centavos', 'created_at', 'concluida_em',
+            ], 'pagina', $dados->pagina)
+            ->through(fn (SolicitacaoReembolso $solicitacao): array => [
                 'id' => $solicitacao->id,
                 'protocolo' => $solicitacao->protocolo,
+                'nome_solicitante' => $solicitacao->nome_solicitante,
                 'created_at' => $solicitacao->created_at->toISOString(),
                 'total_solicitado_centavos' => $solicitacao->total_solicitado_centavos,
                 'situacao' => $solicitacao->situacao->value,
                 'ciclo_processamento' => $solicitacao->ciclo_processamento,
                 'concluida_em' => $solicitacao->concluida_em?->toISOString(),
-            ])->all();
+            ]);
     }
 
     public function buscarDoUsuario(int $usuarioId, string $protocolo, bool $bloquear = false): SolicitacaoReembolso
@@ -61,6 +82,20 @@ class SolicitacaoReembolsoRepository
         return $solicitacao->only([
             'nome_solicitante', 'cpf', 'email', 'departamento', 'justificativa',
         ]);
+    }
+
+    public function dadosResultado(SolicitacaoReembolso $solicitacao): array
+    {
+        return [
+            ...$solicitacao->only([
+                'protocolo', 'total_solicitado_centavos', 'total_aprovado_centavos',
+                'total_reprovado_centavos', 'quantidade_aprovada', 'quantidade_reprovada',
+            ]),
+            'situacao' => $solicitacao->situacao->value,
+            'created_at' => $solicitacao->created_at->toISOString(),
+            'enviada_em' => $solicitacao->enviada_em?->toISOString(),
+            'concluida_em' => $solicitacao->concluida_em?->toISOString(),
+        ];
     }
 
     public function atualizarIdentificacao(
