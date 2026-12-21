@@ -39,5 +39,3 @@ export function formatarValorEmReais(centavos: number): string {
 export function formatarValorDecimal(centavos: number): string {
     return formatadorDecimal.format(centavos / 100);
 }
-
-

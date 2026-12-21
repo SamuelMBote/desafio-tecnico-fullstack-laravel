@@ -40,6 +40,7 @@ export default function BotaoReprocessarSolicitacao({
     function confirmarReprocessamento() {
         formulario.post(reprocessar.url(protocolo), {
             preserveScroll: true,
+            preserveState: 'errors',
             onSuccess: () => setAberto(false),
             onError: () => setAberto(false),
         });

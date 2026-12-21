@@ -2,6 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { format, parseISO } from 'date-fns';
 import { ArrowLeft, PencilLine, Save, Send } from 'lucide-react';
 import { useState } from 'react';
+import CampoInformacao from '@/components/campo-informacao';
 import IndicadorEtapasSolicitacao from '@/components/indicador-etapas-solicitacao';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,7 +24,6 @@ import {
 } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
 import { formatarCpf } from '@/lib/cpf';
-import { cn } from '@/lib/utils';
 import { formatarValorEmReais } from '@/lib/valores-monetarios';
 import { dashboard } from '@/routes';
 import {
@@ -44,25 +44,6 @@ type Props = {
     despesas: DespesaPersistida[];
     totalCentavos: number;
 };
-
-function CampoRevisao({
-    titulo,
-    valor,
-    className,
-}: {
-    titulo: string;
-    valor: string | null;
-    className?: string;
-}) {
-    return (
-        <div className={cn('min-w-0 space-y-1', className)}>
-            <dt className="text-sm text-muted-foreground">{titulo}</dt>
-            <dd className="text-sm leading-relaxed font-medium break-words whitespace-pre-wrap">
-                {valor || '—'}
-            </dd>
-        </div>
-    );
-}
 
 export default function Revisao({
     protocolo,
@@ -131,11 +112,11 @@ export default function Revisao({
                     </CardHeader>
                     <CardContent>
                         <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-                            <CampoRevisao
+                            <CampoInformacao
                                 titulo="Nome do solicitante"
                                 valor={dadosIdentificacao.nome_solicitante}
                             />
-                            <CampoRevisao
+                            <CampoInformacao
                                 titulo="CPF"
                                 valor={
                                     dadosIdentificacao.cpf
@@ -143,15 +124,15 @@ export default function Revisao({
                                         : null
                                 }
                             />
-                            <CampoRevisao
+                            <CampoInformacao
                                 titulo="E-mail"
                                 valor={dadosIdentificacao.email}
                             />
-                            <CampoRevisao
+                            <CampoInformacao
                                 titulo="Departamento"
                                 valor={dadosIdentificacao.departamento}
                             />
-                            <CampoRevisao
+                            <CampoInformacao
                                 titulo="Justificativa"
                                 valor={dadosIdentificacao.justificativa}
                                 className="border-t pt-4 sm:col-span-2"
@@ -202,16 +183,16 @@ export default function Revisao({
                                         </p>
                                     </div>
                                     <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
-                                        <CampoRevisao
+                                        <CampoInformacao
                                             titulo="Descrição"
                                             valor={despesa.descricao}
                                             className="sm:col-span-3"
                                         />
-                                        <CampoRevisao
+                                        <CampoInformacao
                                             titulo="Categoria"
                                             valor={despesa.categoria_nome}
                                         />
-                                        <CampoRevisao
+                                        <CampoInformacao
                                             titulo="Data da despesa"
                                             valor={
                                                 despesa.data_despesa
@@ -224,12 +205,12 @@ export default function Revisao({
                                                     : null
                                             }
                                         />
-                                        <CampoRevisao
+                                        <CampoInformacao
                                             titulo="Número do comprovante"
                                             valor={despesa.numero_comprovante}
                                         />
                                         {despesa.observacoes && (
-                                            <CampoRevisao
+                                            <CampoInformacao
                                                 titulo="Observações"
                                                 valor={despesa.observacoes}
                                                 className="sm:col-span-3"

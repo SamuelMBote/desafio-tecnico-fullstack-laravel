@@ -8,6 +8,7 @@ export type SituacaoSolicitacao =
 export type SolicitacaoResumo = {
     id: number;
     protocolo: string;
+    nome_solicitante: string | null;
     created_at: string;
     total_solicitado_centavos: number;
     situacao: SituacaoSolicitacao;
@@ -50,4 +51,24 @@ export type DespesaPersistida = {
     valor_centavos: number | null;
     numero_comprovante: string | null;
     observacoes: string | null;
+};
+
+export type DespesaAnalisada = DespesaPersistida & {
+    resultado: 'aprovada' | 'reprovada' | null;
+    motivos_reprovacao: { codigo: string; mensagem: string }[];
+};
+
+export type SolicitacaoDetalhada = {
+    protocolo: string;
+    situacao: SituacaoSolicitacao;
+    created_at: string;
+    enviada_em: string | null;
+    concluida_em: string | null;
+    total_solicitado_centavos: number;
+    total_aprovado_centavos: number | null;
+    total_reprovado_centavos: number | null;
+    quantidade_aprovada: number | null;
+    quantidade_reprovada: number | null;
+    identificacao: IdentificacaoSolicitante;
+    despesas: DespesaAnalisada[];
 };

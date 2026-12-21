@@ -23,8 +23,8 @@ export default function SolicitacaoLinha({
             <td className="px-5 py-4 font-mono text-xs font-medium">
                 {solicitacao.protocolo}
             </td>
-            <td className="px-5 py-4 font-mono text-xs font-medium">
-                {solicitacao.protocolo}
+            <td className="px-5 py-4 font-medium">
+                {solicitacao.nome_solicitante || '—'}
             </td>
             <td className="px-4 py-4 whitespace-nowrap text-muted-foreground">
                 {formatadorData.format(new Date(solicitacao.created_at))}

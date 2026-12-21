@@ -9,6 +9,8 @@ Route::get('/', fn () => redirect()->route('login'))->name('home');
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [SolicitacaoReembolsoController::class, 'listar'])->name('dashboard');
     Route::get('solicitacoes/nova', [SolicitacaoReembolsoController::class, 'nova'])->name('solicitacoes.nova');
+    Route::get('solicitacoes/{solicitacao}/detalhes', [SolicitacaoReembolsoController::class, 'detalhes'])
+        ->whereUlid('solicitacao')->name('solicitacoes.detalhes');
     Route::post('solicitacoes/{protocolo}/identificacao', [SolicitacaoReembolsoController::class, 'salvarIdentificacao'])
         ->whereUlid('protocolo')->name('solicitacoes.salvar-identificacao');
     Route::get('solicitacoes/{solicitacao}/identificacao', [SolicitacaoReembolsoController::class, 'identificacao'])->whereUlid('solicitacao')->name('solicitacoes.identificacao');

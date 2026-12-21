@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     CheckCircle2,
     ChevronLeft,
@@ -24,7 +24,6 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
-import { formatadorDataCivil } from '@/lib/formato-data';
 import { situacoes } from '@/lib/situacoes';
 import { dashboard } from '@/routes';
 import { nova } from '@/routes/solicitacoes';
@@ -45,24 +44,39 @@ type Filtros = {
 };
 
 const filtrosIniciais: Filtros = { situacao: 'todas', inicio: '', fim: '' };
-const registrosPorPagina = 15;
-
 type Props = {
-    solicitacoes?: SolicitacaoResumo[];
+    solicitacoes: SolicitacaoResumo[];
     mensagemConfirmacao?: string | null;
+    filtros: Filtros;
+    paginacao: {
+        pagina_atual: number;
+        total_paginas: number;
+        total_registros: number;
+        primeiro_registro: number;
+        ultimo_registro: number;
+    };
 };
 
 export default function MinhasSolicitacoes({
-    solicitacoes = [],
+    solicitacoes: registros,
     mensagemConfirmacao,
+    filtros: filtrosAplicados,
+    paginacao,
 }: Props) {
     const { errors } = usePage().props;
     const erroReprocessamento =
         errors.reprocessamento ?? errors.ciclo_processamento;
-    const [filtros, setFiltros] = useState<Filtros>(filtrosIniciais);
-    const [filtrosAplicados, setFiltrosAplicados] =
-        useState<Filtros>(filtrosIniciais);
-    const [pagina, setPagina] = useState(1);
+    const erroFiltros =
+        errors.situacao ?? errors.inicio ?? errors.fim ?? errors.pagina;
+    const [filtros, setFiltros] = useState<Filtros>(filtrosAplicados);
+    const [consultando, setConsultando] = useState(false);
+    const {
+        pagina_atual: paginaAtual,
+        total_paginas: totalPaginas,
+        total_registros: totalRegistros,
+        primeiro_registro: primeiroRegistro,
+        ultimo_registro: ultimoRegistro,
+    } = paginacao;
 
     const periodoInvalido =
         !!filtros.inicio && !!filtros.fim && filtros.inicio > filtros.fim;
@@ -71,50 +85,39 @@ export default function MinhasSolicitacoes({
         !!filtrosAplicados.inicio ||
         !!filtrosAplicados.fim;
 
-    const resultados = solicitacoes
-        .filter((solicitacao) => {
-            const dataCriacao = formatadorDataCivil.format(
-                new Date(solicitacao.created_at),
-            );
-
-            return (
-                (filtrosAplicados.situacao === 'todas' ||
-                    solicitacao.situacao === filtrosAplicados.situacao) &&
-                (!filtrosAplicados.inicio ||
-                    dataCriacao >= filtrosAplicados.inicio) &&
-                (!filtrosAplicados.fim || dataCriacao <= filtrosAplicados.fim)
-            );
-        })
-        .sort(
-            (a, b) =>
-                Date.parse(b.created_at) - Date.parse(a.created_at) ||
-                b.id - a.id,
+    function consultar(criterios: Filtros, pagina = 1) {
+        router.get(
+            dashboard.url({
+                query: {
+                    situacao:
+                        criterios.situacao === 'todas'
+                            ? undefined
+                            : criterios.situacao,
+                    inicio: criterios.inicio || undefined,
+                    fim: criterios.fim || undefined,
+                    pagina: pagina > 1 ? pagina : undefined,
+                },
+            }),
+            {},
+            {
+                preserveScroll: true,
+                preserveState: 'errors',
+                onStart: () => setConsultando(true),
+                onFinish: () => setConsultando(false),
+            },
         );
-
-    const totalPaginas = Math.max(
-        1,
-        Math.ceil(resultados.length / registrosPorPagina),
-    );
-    const paginaAtual = Math.min(pagina, totalPaginas);
-    const primeiroRegistro = (paginaAtual - 1) * registrosPorPagina;
-    const registros = resultados.slice(
-        primeiroRegistro,
-        primeiroRegistro + registrosPorPagina,
-    );
+    }
 
     function aplicarFiltros(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
-        if (periodoInvalido) return;
+        if (periodoInvalido || consultando) return;
 
-        setFiltrosAplicados(filtros);
-        setPagina(1);
+        consultar(filtros);
     }
 
     function limparFiltros() {
-        setFiltros(filtrosIniciais);
-        setFiltrosAplicados(filtrosIniciais);
-        setPagina(1);
+        consultar(filtrosIniciais);
     }
 
     return (
@@ -157,6 +160,7 @@ export default function MinhasSolicitacoes({
 
                 <section
                     aria-label="Solicitações de reembolso"
+                    aria-busy={consultando}
                     className="overflow-hidden rounded-xl border bg-card shadow-xs"
                 >
                     <form
@@ -168,6 +172,7 @@ export default function MinhasSolicitacoes({
                         <div className="grid min-w-0 gap-2">
                             <Label htmlFor="situacao">Situação</Label>
                             <Select
+                                disabled={consultando}
                                 value={filtros.situacao}
                                 onValueChange={(valor) =>
                                     setFiltros({
@@ -200,6 +205,7 @@ export default function MinhasSolicitacoes({
                         <div className="grid min-w-0 gap-2">
                             <Label htmlFor="data-inicio">Data inicial</Label>
                             <SeletorData
+                                disabled={consultando}
                                 id="data-inicio"
                                 valor={filtros.inicio}
                                 maximo={filtros.fim || undefined}
@@ -219,6 +225,7 @@ export default function MinhasSolicitacoes({
                         <div className="grid min-w-0 gap-2">
                             <Label htmlFor="data-fim">Data final</Label>
                             <SeletorData
+                                disabled={consultando}
                                 id="data-fim"
                                 valor={filtros.fim}
                                 minimo={filtros.inicio || undefined}
@@ -236,14 +243,18 @@ export default function MinhasSolicitacoes({
                         </div>
 
                         <div className="flex flex-wrap items-end gap-2 xl:justify-end">
-                            <Button type="submit" disabled={periodoInvalido}>
+                            <Button
+                                type="submit"
+                                disabled={periodoInvalido || consultando}
+                            >
                                 <Filter />
-                                Filtrar
+                                {consultando ? 'Consultando...' : 'Filtrar'}
                             </Button>
                             <Button
                                 type="button"
                                 variant="ghost"
                                 onClick={limparFiltros}
+                                disabled={consultando}
                             >
                                 <X />
                                 Limpar
@@ -260,6 +271,14 @@ export default function MinhasSolicitacoes({
                                 inicial.
                             </p>
                         )}
+                        {erroFiltros && (
+                            <p
+                                role="alert"
+                                className="text-sm text-destructive sm:col-span-2 xl:col-span-4"
+                            >
+                                {erroFiltros}
+                            </p>
+                        )}
                     </form>
 
                     <div className="overflow-x-auto border-y">
@@ -270,7 +289,7 @@ export default function MinhasSolicitacoes({
                                         Protocolo
                                     </th>
                                     <th scope="col" className="px-5 py-3">
-                                        Nome Solicitante
+                                        Nome do solicitante
                                     </th>
                                     <th scope="col" className="px-4 py-3">
                                         Data de criação
@@ -332,6 +351,7 @@ export default function MinhasSolicitacoes({
                                     variant="outline"
                                     size="sm"
                                     onClick={limparFiltros}
+                                    disabled={consultando}
                                     className="mt-4"
                                 >
                                     Limpar filtros
@@ -345,9 +365,9 @@ export default function MinhasSolicitacoes({
                             className="text-sm text-muted-foreground"
                             aria-live="polite"
                         >
-                            {resultados.length === 0
+                            {totalRegistros === 0
                                 ? '0 solicitações'
-                                : `Exibindo ${primeiroRegistro + 1}–${Math.min(primeiroRegistro + registrosPorPagina, resultados.length)} de ${resultados.length} solicitações`}
+                                : `Exibindo ${primeiroRegistro}–${ultimoRegistro} de ${totalRegistros} solicitações`}
                         </p>
                         <nav
                             aria-label="Paginação"
@@ -357,8 +377,10 @@ export default function MinhasSolicitacoes({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                disabled={paginaAtual === 1}
-                                onClick={() => setPagina(paginaAtual - 1)}
+                                disabled={consultando || paginaAtual === 1}
+                                onClick={() =>
+                                    consultar(filtrosAplicados, paginaAtual - 1)
+                                }
                                 aria-label="Página anterior"
                             >
                                 <ChevronLeft />
@@ -373,8 +395,12 @@ export default function MinhasSolicitacoes({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                disabled={paginaAtual === totalPaginas}
-                                onClick={() => setPagina(paginaAtual + 1)}
+                                disabled={
+                                    consultando || paginaAtual === totalPaginas
+                                }
+                                onClick={() =>
+                                    consultar(filtrosAplicados, paginaAtual + 1)
+                                }
                                 aria-label="Próxima página"
                             >
                                 <span className="hidden sm:inline">
