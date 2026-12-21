@@ -37,6 +37,23 @@ class SolicitacaoReembolsoController extends Controller
 
     public function listar(ListarSolicitacoesRequest $request): Response|RedirectResponse
     {
+        $chaveFiltros = $this->chaveFiltros($request);
+        $sessao = $request->session();
+
+        if ($request->boolean('limpar_filtros')) {
+            $sessao->forget($chaveFiltros);
+
+            return to_route('dashboard');
+        }
+
+        $filtrosSalvos = $sessao->get($chaveFiltros, []);
+
+        if ($request->validated() === [] && $filtrosSalvos !== []) {
+            $sessao->reflash();
+
+            return to_route('dashboard', $filtrosSalvos);
+        }
+
         $dados = new ListarSolicitacoesDTO(
             usuarioId: $request->user()->id,
             situacao: SituacaoSolicitacao::tryFrom($request->validated('situacao') ?? ''),
@@ -47,17 +64,22 @@ class SolicitacaoReembolsoController extends Controller
             nomeSolicitante: $request->validated('nome_solicitante'),
         );
         $paginador = $this->solicitacaoService->listar($dados);
+        $parametros = array_filter([
+            'protocolo' => $dados->protocolo,
+            'nome_solicitante' => $dados->nomeSolicitante,
+            'situacao' => $dados->situacao?->value,
+            'inicio' => $dados->inicio,
+            'fim' => $dados->fim,
+            'pagina' => $paginador->currentPage() > 1 ? $paginador->currentPage() : null,
+        ], fn (mixed $valor): bool => $valor !== null);
 
         if ($paginador->currentPage() > $paginador->lastPage()) {
-            return to_route('dashboard', array_filter([
-                'protocolo' => $dados->protocolo,
-                'nome_solicitante' => $dados->nomeSolicitante,
-                'situacao' => $dados->situacao?->value,
-                'inicio' => $dados->inicio,
-                'fim' => $dados->fim,
-                'pagina' => $paginador->lastPage(),
-            ], fn ($valor) => $valor !== null));
+            $sessao->reflash();
+
+            return to_route('dashboard', [...$parametros, 'pagina' => $paginador->lastPage()]);
         }
+
+        $sessao->put($chaveFiltros, $parametros);
 
         return Inertia::render('dashboard', [
             'mensagemConfirmacao' => $request->session()->get('mensagem_confirmacao'),
@@ -98,6 +120,8 @@ class SolicitacaoReembolsoController extends Controller
 
     public function nova(Request $request): Response
     {
+        $request->session()->forget($this->chaveFiltros($request));
+
         return Inertia::render('solicitacoes/nova', [
             'protocolo' => $this->solicitacaoService->gerarProtocolo(),
             'revisaoDisponivel' => false,
@@ -255,5 +279,10 @@ class SolicitacaoReembolsoController extends Controller
             usuarioId: $request->user()->id,
             protocolo: strtolower($request->route('solicitacao')),
         );
+    }
+
+    private function chaveFiltros(Request $request): string
+    {
+        return 'solicitacoes.filtros.'.$request->user()->id;
     }
 }

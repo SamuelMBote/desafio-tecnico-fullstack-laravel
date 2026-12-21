@@ -81,7 +81,8 @@ export default function MinhasSolicitacoes({
         errors.situacao ??
         errors.inicio ??
         errors.fim ??
-        errors.pagina;
+        errors.pagina ??
+        errors.limpar_filtros;
     const [filtros, setFiltros] = useState<Filtros>(filtrosAplicados);
     const [consultando, setConsultando] = useState(false);
     const {
@@ -102,19 +103,24 @@ export default function MinhasSolicitacoes({
         !!filtrosAplicados.fim;
 
     function consultar(criterios: Filtros, pagina = 1) {
+        const query = {
+            protocolo: criterios.protocolo.trim() || undefined,
+            nome_solicitante: criterios.nome_solicitante.trim() || undefined,
+            situacao:
+                criterios.situacao === 'todas' ? undefined : criterios.situacao,
+            inicio: criterios.inicio || undefined,
+            fim: criterios.fim || undefined,
+            pagina: pagina > 1 ? pagina : undefined,
+        };
+        const limpar = Object.values(query).every(
+            (valor) => valor === undefined,
+        );
+
         router.get(
             dashboard.url({
                 query: {
-                    protocolo: criterios.protocolo.trim() || undefined,
-                    nome_solicitante:
-                        criterios.nome_solicitante.trim() || undefined,
-                    situacao:
-                        criterios.situacao === 'todas'
-                            ? undefined
-                            : criterios.situacao,
-                    inicio: criterios.inicio || undefined,
-                    fim: criterios.fim || undefined,
-                    pagina: pagina > 1 ? pagina : undefined,
+                    ...query,
+                    limpar_filtros: limpar ? true : undefined,
                 },
             }),
             {},

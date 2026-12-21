@@ -31,6 +31,7 @@ class ListarSolicitacoesRequest extends FormRequest
             'inicio' => ['nullable', 'date_format:Y-m-d', 'regex:/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/'],
             'fim' => ['nullable', 'date_format:Y-m-d', 'regex:/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/'],
             'pagina' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
+            'limpar_filtros' => ['nullable', 'boolean'],
         ];
     }
 
@@ -60,6 +61,7 @@ class ListarSolicitacoesRequest extends FormRequest
             'fim.date_format' => 'Informe uma data final válida.',
             'fim.regex' => 'Informe uma data final válida.',
             'pagina.*' => 'Informe uma página válida.',
+            'limpar_filtros.boolean' => 'Informe uma opção válida para limpar os filtros.',
         ];
     }
 }
