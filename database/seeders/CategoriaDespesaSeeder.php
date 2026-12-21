@@ -2,27 +2,13 @@
 
 namespace Database\Seeders;
 
-use App\Models\CategoriaDespesa;
+use App\Repositories\CategoriaDespesaRepository;
 use Illuminate\Database\Seeder;
 
 class CategoriaDespesaSeeder extends Seeder
 {
-    public function run(): void
+    public function run(CategoriaDespesaRepository $categoriaRepository): void
     {
-        $categorias = [
-            'Alimentação',
-            'Transporte',
-            'Hospedagem',
-            'Material de escritório',
-            'Outros',
-        ];
-
-        $agora = now();
-
-        CategoriaDespesa::query()->insertOrIgnore(array_map(fn (string $nome) => [
-            'nome' => $nome,
-            'created_at' => $agora,
-            'updated_at' => $agora,
-        ], $categorias));
+        $categoriaRepository->garantirCategoriasIniciais();
     }
 }

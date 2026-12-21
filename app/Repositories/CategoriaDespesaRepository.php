@@ -6,6 +6,24 @@ use App\Models\CategoriaDespesa;
 
 class CategoriaDespesaRepository
 {
+    public function garantirCategoriasIniciais(): void
+    {
+        $categorias = ['Alimentação', 'Transporte', 'Hospedagem', 'Material de escritório', 'Outros'];
+        $agora = now();
+
+        CategoriaDespesa::query()->insertOrIgnore(array_map(fn (string $nome): array => [
+            'nome' => $nome,
+            'created_at' => $agora,
+            'updated_at' => $agora,
+        ], $categorias));
+    }
+
+    /** @return list<int> */
+    public function listarIdsParaReferencia(): array
+    {
+        return CategoriaDespesa::query()->orderBy('id')->sharedLock()->pluck('id')->all();
+    }
+
     /** @return list<array{id: int, nome: string, em_uso: bool}> */
     public function listar(): array
     {

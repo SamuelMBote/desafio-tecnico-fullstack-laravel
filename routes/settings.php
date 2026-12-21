@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Settings\AparenciaController;
+use App\Http\Controllers\Settings\DadosDemonstracaoController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\PerfilUsuarioController;
 use Illuminate\Support\Facades\Route;
@@ -23,4 +24,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
     Route::patch('settings/appearance', [AparenciaController::class, 'atualizar'])->name('appearance.update');
+
+    Route::middleware('can:gerar-dados-demonstracao')->group(function () {
+        Route::get('settings/dados-demonstracao', [DadosDemonstracaoController::class, 'editar'])->name('dados-demonstracao.editar');
+        Route::post('settings/dados-demonstracao', [DadosDemonstracaoController::class, 'gerar'])->name('dados-demonstracao.gerar');
+    });
 });
